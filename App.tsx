@@ -146,18 +146,36 @@ const DEFAULT_PERMISSIONS: PermissionMap = {
   clipboard_export: false
 };
 function applyPermissionPreferences(value: Snapshot, permissions: PermissionMap): Snapshot {
-  const next = { ...value };
-  if (!permissions.system_metrics) { next.hostname = "permission not granted"; next.uptime_seconds = 0; next.cpu_percent = 0; next.memory_total_bytes = 0; next.memory_used_bytes = 0; }
-  if (!permissions.process_inventory) next.processes = [];
-  if (!permissions.cpu_core_inventory) next.cpu_cores = [];
-  if (!permissions.disk_inventory) next.disks = [];
-  if (!permissions.network_inventory) next.network_interfaces = [];
-  if (!permissions.network_connection_inventory) next.network_connections = [];
+  const next = { ...value, capabilities: { ...value.capabilities } };
+  if (!permissions.system_metrics) {
+    next.hostname = "permission not granted";
+    next.uptime_seconds = 0;
+    next.cpu_percent = 0;
+    next.memory_total_bytes = 0;
+    next.memory_used_bytes = 0;
+    next.capabilities.system_metrics = false;
+  }
+  if (!permissions.process_inventory) { next.processes = []; next.capabilities.process_inventory = false; }
+  if (!permissions.cpu_core_inventory) { next.cpu_cores = []; next.capabilities.cpu_core_inventory = false; }
+  if (!permissions.disk_inventory) {
+    next.disks = [];
+    next.storage_total_bytes = 0;
+    next.storage_used_bytes = 0;
+    next.capabilities.disk_inventory = false;
+  }
+  if (!permissions.network_inventory) { next.network_interfaces = []; next.capabilities.network_inventory = false; }
+  if (!permissions.network_connection_inventory) { next.network_connections = []; next.capabilities.network_connection_inventory = false; }
   if (!permissions.temperature_sensors) next.temperature_sensors = [];
-  if (!permissions.battery_inventory) next.batteries = [];
-  if (!permissions.gpu_inventory) { next.gpu_devices = []; next.accelerator_devices = []; next.accelerator_inventory_status = "denied"; }
-  if (!permissions.service_inventory) next.services = [];
-  if (!permissions.startup_inventory) next.startup_entries = [];
+  if (!permissions.battery_inventory) { next.batteries = []; next.capabilities.battery_inventory = false; }
+  if (!permissions.gpu_inventory) {
+    next.gpu_devices = [];
+    next.accelerator_devices = [];
+    next.accelerator_inventory_status = "denied";
+    next.capabilities.gpu_inventory = false;
+    next.capabilities.accelerator_inventory = false;
+  }
+  if (!permissions.service_inventory) { next.services = []; next.capabilities.service_inventory = false; }
+  if (!permissions.startup_inventory) { next.startup_entries = []; next.capabilities.startup_inventory = false; }
   return next;
 }
 
@@ -513,7 +531,7 @@ function App() {
                       <Text class="w-20 text-xs text-muted-foreground">{bytes(proc().memory_bytes)}</Text>
                     </View>
                   )}</Each>
-                  {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">No process details are available on this target.</Text> : null}
+                  {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">{permissions().process_inventory ? "No process details are available on this target." : "Process inventory permission is denied. Grant it in Settings to view process metadata."}</Text> : null}
                 </View>
                 <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 8 }}>
                   <Text class="font-semibold text-foreground">Capability status</Text>
@@ -639,7 +657,7 @@ function App() {
                     <Text class="text-xs text-muted-foreground">{bytes(disk().used_bytes)} used · {bytes(disk().available_bytes)} free · {bytes(disk().total_bytes)} total</Text>
                   </View>
                 )}</Each>
-                {snapshot().disks.length === 0 ? <Text class="text-sm text-muted-foreground">Volume inventory is unavailable on this target.</Text> : null}
+                {snapshot().disks.length === 0 ? <Text class="text-sm text-muted-foreground">{permissions().disk_inventory ? "Volume inventory is unavailable on this target." : "Storage inventory permission is denied. Grant it in Settings to view mounted volumes."}</Text> : null}
                 <View class="mt-3 rounded-xl border border-border bg-muted p-3" style={{ gap: 10 }}>
                   <Text class="font-semibold text-foreground">Directory usage analyzer · bounded scan</Text>
                   <Text class="text-xs text-muted-foreground">Native adapter (unavailable in browser). Enter an absolute path you can read. Symlinks are skipped; traversal is limited to 5,000 entries and depth 5. No files are changed or deleted.</Text>
