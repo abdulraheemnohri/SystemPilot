@@ -1,2 +1,77 @@
 # SystemPilot
-SystemPilot — Native System Control Center
+
+**SystemPilot — Native System Control Center** is a local-first, read-only system monitor built with [Native Shell](https://github.com/longbridge/nsh), TSX and Rust.
+
+## MVP scope
+
+- Native Shell TSX application shell with responsive navigation.
+- Rust native module for point-in-time CPU, memory, storage, uptime, hostname and process inventory.
+- Read-only process list, sorted by CPU usage.
+- Capability flags so unsupported functions are not presented as available.
+- Web/WASM fallback explicitly reports host telemetry as unavailable.
+- Unit tests for the native snapshot and NSH headless UI tests.
+- No telemetry upload, automatic elevation or destructive controls.
+
+## Supported NSH targets
+
+NSH provides iOS, Android, macOS, Windows, Linux, GPUI, Terminal (TUI) and Web targets. The native telemetry adapter uses `sysinfo` on non-WASM targets. The web target intentionally reports host telemetry as unavailable because browsers cannot inspect arbitrary host processes or system resources.
+
+The level of information available on iOS and Android is constrained by their OS sandboxes. Process visibility and hardware sensors differ by platform. SystemPilot does not request root, jailbreak or unrestricted access.
+
+## Requirements
+
+- Native Shell CLI (current version): https://nsh.dev/docs/installation
+- Rust stable toolchain
+- Platform SDKs required by NSH:
+  - Android: Android SDK and JDK
+  - iOS: macOS and Xcode
+  - macOS: Xcode command-line tools
+  - Linux: GTK 4.14 development libraries
+  - Windows: Windows 10 1809 or newer
+
+## Run and verify
+
+```sh
+nsh check
+nsh test
+cargo test --manifest-path ext/systempilot-native/Cargo.toml
+nsh run --target windows
+nsh run --target linux
+nsh run --target macos
+nsh run --target android
+nsh run --target ios
+nsh run --target web
+nsh run --target gpui
+nsh run --target tui
+```
+
+Package on a machine with the corresponding platform toolchain:
+
+```sh
+nsh package --target windows
+nsh package --target linux
+nsh package --target macos
+nsh package --target android
+nsh package --target ios
+nsh package --target web
+```
+
+## Security model
+
+1. Least privilege; no automatic elevation.
+2. MVP telemetry is read-only.
+3. Process termination, service changes, startup edits, firewall changes and file deletion are not exposed.
+4. Unsupported APIs return unavailable capability flags; they are not simulated.
+5. No remote control server or telemetry upload is enabled.
+6. Future privileged operations must require explicit confirmation and an OS permission boundary.
+
+## Architecture
+
+- `App.tsx`: navigation and presentation.
+- `ext/systempilot-native`: Rust NSH module and platform telemetry.
+- `docs/ARCHITECTURE.md`: platform boundaries and security invariants.
+- `docs/ROADMAP.md`: milestone plan.
+
+## Current limitations
+
+This is the first MVP implementation, not a full system-control suite. GPU, temperature, battery health, network sockets, services, startup entries, storage breakdown and automation are not yet implemented. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.

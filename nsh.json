@@ -1,0 +1,9 @@
+{
+  "name": "SystemPilot",
+  "id": "dev.nexora.systempilot",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "systempilot-native": { "path": "ext/systempilot-native" }
+  }
+}
