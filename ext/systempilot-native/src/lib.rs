@@ -101,6 +101,15 @@ fn permission_diagnostics_json() -> serde_json::Value {
     serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":std::env::consts::OS,"checks":{"host_permissions":{"status":"unsupported","detail":"No platform-specific permission diagnostic adapter is available"}}})
 }
 
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy, Default)]
+struct PermissionSet;
+
+#[cfg(target_arch = "wasm32")]
+impl PermissionSet {
+    fn from_json(_raw: &str) -> Self { Self }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn snapshot_json(grants: &PermissionSet) -> String {
     use serde_json::json;
