@@ -205,7 +205,7 @@ $items | Select-Object @{n='name';e={$_.Name}}, @{n='vendor';e={$_.Manufacturer}
     };
     let entries: Vec<Value> = match parsed {
         Value::Array(items) => items,
-        Value::Object(_) => vec![parsed],
+        object @ Value::Object(_) => vec![object],
         _ => Vec::new(),
     };
     let mut devices = Vec::new();
