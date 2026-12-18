@@ -13,3 +13,18 @@ test("process inventory is read only in the MVP", async () => {
   expect(app.texts()).toContain("Process inventory");
   expect(app.texts()).toContain("Ending processes is intentionally unavailable");
 });
+
+test("hardware, storage and network screens expose native inventories", async () => {
+  const app = await open("./App.tsx");
+
+  await app.press("Hardware");
+  expect(app.texts()).toContain("CPU cores");
+  expect(app.texts()).toContain("Temperature sensors");
+
+  await app.press("Storage");
+  expect(app.texts()).toContain("Mounted volumes");
+
+  await app.press("Network");
+  expect(app.texts()).toContain("Network interfaces");
+  expect(app.texts()).toContain("Cumulative interface counters");
+});
