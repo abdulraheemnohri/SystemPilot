@@ -1,4 +1,4 @@
-import { mount, signal, Text, View, Scroll, Each, Input } from "nsh";
+import { mount, signal, Text, View, Scroll, Each, Input, effect, cleanup, lifecycle } from "nsh";
 import { Window } from "nsh/desktop";
 import { Storage } from "nsh/storage";
 import { Button as BaseButton } from "nsh/base";
@@ -197,19 +197,18 @@ function App() {
     }
   };
   const autoRefreshSeconds = signal(0);
-  let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
   const setAutoRefresh = (seconds: number) => {
-    if (autoRefreshTimer !== null) {
-      clearInterval(autoRefreshTimer);
-      autoRefreshTimer = null;
-    }
     const safeSeconds = [0, 5, 15, 30].includes(seconds) ? seconds : 0;
     autoRefreshSeconds.set(safeSeconds);
-    if (safeSeconds > 0) {
-      autoRefreshTimer = setInterval(() => refresh(), safeSeconds * 1000);
-    }
     Storage.setItem("systempilot.auto-refresh-seconds.v1", String(safeSeconds)).catch(() => {});
   };
+  effect(() => {
+    const seconds = autoRefreshSeconds();
+    const appState = lifecycle();
+    if (seconds <= 0 || appState === "background") return;
+    const timer = setInterval(() => refresh(), seconds * 1000);
+    cleanup(() => clearInterval(timer));
+  });
   Storage.getItem("systempilot.auto-refresh-seconds.v1").then((stored) => {
     const saved = Number(stored);
     if ([5, 15, 30].includes(saved)) setAutoRefresh(saved);
@@ -471,7 +470,7 @@ function App() {
                 </View>
                 <View class="rounded-xl bg-muted p-3" style={{ gap: 4 }}>
                   <Text class="text-sm font-semibold text-foreground">{autoRefreshSeconds() === 0 ? "Automatic refresh is off" : "Refreshing every " + autoRefreshSeconds() + " seconds"}</Text>
-                  <Text class="text-xs text-muted-foreground">Opt-in · local-only · no telemetry upload. Operating systems may pause timers while the app is in the background.</Text>
+                  <Text class="text-xs text-muted-foreground">Opt-in · local-only · no telemetry upload. {autoRefreshSeconds() > 0 && lifecycle() === "background" ? "Paused while the app is in the background." : autoRefreshSeconds() > 0 ? "Monitoring while the app is active." : "No monitoring timer is running."}</Text>
                 </View>
                 <View class="flex-row flex-wrap gap-2">
                   <BaseButton onPress={() => setAutoRefresh(0)} class={autoRefreshSeconds() === 0 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>

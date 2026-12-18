@@ -10,7 +10,7 @@
 - Hardware page with per-core utilization/frequency and OS-exposed temperature sensors.
 - Storage page with mounted volume, filesystem and capacity details.
 - Network page with per-interface cumulative receive/transmit counters (not throughput rates).
-- History page with up to 30 manually captured resource samples (CPU, memory and storage), persisted using NSH's app-private storage (5 MB platform quota).
+- History page with up to 30 locally persisted resource samples (CPU, memory and storage), captured manually or by opt-in automatic monitoring.
 - Capability flags so unsupported functions are not presented as available.
 - Web/WASM fallback explicitly reports host telemetry as unavailable.
 - Unit tests for the native snapshot and NSH headless UI tests.

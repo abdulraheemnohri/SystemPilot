@@ -24,7 +24,7 @@ Host operating system APIs
 
 - TSX owns navigation and ephemeral screen state.
 - Rust owns system inspection and capability reporting.
-- The native module returns a point-in-time JSON snapshot. Refresh is user initiated in the MVP.
+- The native module returns a point-in-time JSON snapshot. Refresh is manual or opt-in timer-based (5/15/30 seconds). NSH lifecycle state pauses polling in the background and resumes it when active; timer cleanup is owned by the component. This is foreground monitoring, not a guaranteed background service.
 - The browser adapter reports unavailable capabilities rather than pretending it can inspect the host OS.
 
 ## Platform policy

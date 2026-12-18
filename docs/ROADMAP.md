@@ -11,7 +11,7 @@
 - [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI independently
 
 ## Milestone 1 — Monitoring
-- [ ] Refresh cadence with cancellation and lifecycle ownership
+- [x] Opt-in 5/15/30-second refresh cadence with cancellation and lifecycle-aware pause/resume
 - [x] Persistent on-device resource sample history (manual capture, last 30 samples)
 - [x] Local CPU, memory and storage trend charts (last 12 of up to 30 saved samples) with persistent storage
 - [x] CPU core inventory and frequencies
@@ -20,7 +20,7 @@
 - [x] Storage volume inventory and capacity breakdown
 - [ ] GPU and battery telemetry adapters per platform
 - [ ] Directory usage analyzer
-- [ ] Persistent sampling service and historical resource charts
+- [ ] OS-managed persistent sampling service (background execution remains platform-specific)
 
 ## Milestone 2 — System management
 - [x] Read-only process detail inspection
