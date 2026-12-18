@@ -24,6 +24,7 @@
 
 ## Milestone 2 — System management
 - [x] Read-only process detail inspection
+- [x] Process inventory search by name/PID and CPU, memory or name sorting
 - [ ] Safe process termination with confirmation and audit trail
 - [ ] Service inventory and service control with OS permissions
 - [ ] Startup application inventory
