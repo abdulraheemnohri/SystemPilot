@@ -52,6 +52,9 @@ Host operating system APIs
 ## Extended platform adapters
 
 - Linux reads `/sys/class/power_supply` for battery status/capacity and `/sys/class/drm` for GPU identity/VRAM where exposed. This is inventory, not GPU utilization.
+- Linux accelerator discovery scans read-only `/sys/bus/pci/devices` and `/sys/class/accel` metadata. It recognizes known Coral/Google TPU, Hailo NPU, Intel/AMD NPU driver/class signatures, Qualcomm DSP signatures, Xilinx/Intel FPGA vendor IDs and generic PCI processing-accelerator classes. Vendor and driver signatures are heuristics, not a guarantee that a runtime can execute workloads on the device.
+- The same user-controlled GPU/accelerator inventory grant gates both GPU and accelerator metadata. Other operating systems return `unsupported` until their native adapters are implemented; Android/iOS vendor-specific NPU APIs are not inferred from generic CPU/GPU telemetry.
+- No accelerator benchmark, model inference, driver installation, firmware operation or device configuration is performed. Utilization, TOPS, NPU memory and runtime availability are not fabricated.
 - Linux reads `/proc/net/{tcp,tcp6,udp,udp6}` for endpoint/state inventory. It does not map sockets to processes or inspect packet payloads.
 - Other platforms return empty inventories until dedicated native adapters are validated.
 - Clipboard JSON backup is opt-in and user-triggered; settings import validates a versioned schema before changing the local refresh preference.
@@ -64,7 +67,7 @@ Host operating system APIs
 - Directory analysis accepts an explicit path from the user on native targets, canonicalizes it, skips symlinks, caps traversal at 5,000 entries and depth 5, and reports partial results when capped. The web target reports unsupported. It never writes or deletes files.
 - Local automation evaluates CPU (80%), memory (85%) and storage (90%) thresholds on foreground snapshots only. It is not a persistent background service.
 - The local activity log records SystemPilot app events, not OS-wide security events.
-- Keyboard shortcuts use NSH's shared keymap and are disabled while editing text. Urdu translation currently covers navigation labels only.
+- Keyboard shortcuts use NSH's shared keymap and are disabled while editing text.
 
 
 ## User permission and OS access model

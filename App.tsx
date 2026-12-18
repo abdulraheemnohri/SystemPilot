@@ -20,6 +20,7 @@ type NetworkRow = { name: string; received_total_bytes: number; transmitted_tota
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
 type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null };
+type AcceleratorRow = { kind: string; name: string; vendor: string; vendor_id: string; device_id: string; driver: string; interface: string; source: string };
 type ConnectionRow = { protocol: string; local_address: string; remote_address: string; state: string };
 type ServiceRow = { name: string; source: string; state: string };
 type StartupRow = { name: string; source: string; enabled: boolean };
@@ -47,6 +48,8 @@ type Snapshot = {
   temperature_sensors: SensorRow[];
   batteries: BatteryRow[];
   gpu_devices: GpuRow[];
+  accelerator_devices: AcceleratorRow[];
+  accelerator_inventory_status: "detected" | "not_detected" | "unsupported" | "denied";
   network_connections: ConnectionRow[];
   services: ServiceRow[];
   startup_entries: StartupRow[];
@@ -63,6 +66,7 @@ type Snapshot = {
     temperature_sensors: boolean;
     battery_inventory: boolean;
     gpu_inventory: boolean;
+    accelerator_inventory: boolean;
     network_connection_inventory: boolean;
     service_inventory: boolean;
     startup_inventory: boolean;
@@ -88,12 +92,14 @@ function readSnapshot(grants: PermissionMap): Snapshot {
       temperature_sensors: [],
       batteries: [],
       gpu_devices: [],
+      accelerator_devices: [],
+      accelerator_inventory_status: "unsupported",
       network_connections: [],
       services: [],
       startup_entries: [],
       processes: [],
       permission_diagnostics: { schema: "systempilot.permission-diagnostics.v1", platform: "unknown", checks: { host_permissions: { status: "error", detail: "Native diagnostics unavailable" } } },
-      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false, battery_inventory: false, gpu_inventory: false, network_connection_inventory: false, service_inventory: false, startup_inventory: false }
+      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false, battery_inventory: false, gpu_inventory: false, accelerator_inventory: false, network_connection_inventory: false, service_inventory: false, startup_inventory: false }
     };
   }
 }
@@ -110,7 +116,7 @@ const PERMISSION_DEFINITIONS: { id: PermissionId; label: string; description: st
   { id: "network_connection_inventory", label: "Network connections", description: "Read-only TCP/UDP endpoint metadata" },
   { id: "temperature_sensors", label: "Temperature sensors", description: "OS-exposed thermal sensor readings" },
   { id: "battery_inventory", label: "Battery details", description: "Battery capacity and status" },
-  { id: "gpu_inventory", label: "GPU inventory", description: "GPU identity and exposed VRAM metadata" },
+  { id: "gpu_inventory", label: "GPU & accelerator inventory", description: "GPU, NPU, TPU, DSP, FPGA, VPU and AI accelerator device metadata" },
   { id: "service_inventory", label: "Service inventory", description: "Read-only service metadata and state" },
   { id: "startup_inventory", label: "Startup inventory", description: "Read-only startup entry metadata" },
   { id: "directory_analysis", label: "Directory analysis", description: "User-selected bounded directory scan" },
@@ -147,7 +153,7 @@ function applyPermissionPreferences(value: Snapshot, permissions: PermissionMap)
   if (!permissions.network_connection_inventory) next.network_connections = [];
   if (!permissions.temperature_sensors) next.temperature_sensors = [];
   if (!permissions.battery_inventory) next.batteries = [];
-  if (!permissions.gpu_inventory) next.gpu_devices = [];
+  if (!permissions.gpu_inventory) { next.gpu_devices = []; next.accelerator_devices = []; next.accelerator_inventory_status = "denied"; }
   if (!permissions.service_inventory) next.services = [];
   if (!permissions.startup_inventory) next.startup_entries = [];
   return next;
@@ -562,6 +568,19 @@ function App() {
                   </View>
                 )}</Each>
                 {snapshot().gpu_devices.length === 0 ? <Text class="text-xs text-muted-foreground">GPU inventory is not exposed by this platform adapter. Utilization is not reported.</Text> : null}
+                <Text class="font-semibold text-foreground">AI & compute accelerators</Text>
+                <Text class="text-xs text-muted-foreground">Read-only device discovery · no benchmark or accelerator workload is launched.</Text>
+                <Each of={snapshot().accelerator_devices}>{(accelerator) => (
+                  <View class="border-b border-border py-2" style={{ gap: 4 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-sm font-semibold text-foreground">{accelerator().name}</Text>
+                      <Text class="rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{accelerator().kind}</Text>
+                    </View>
+                    <Text class="text-xs text-muted-foreground">{accelerator().vendor} · Driver {accelerator().driver} · {accelerator().interface}</Text>
+                    <Text class="text-xs text-muted-foreground">Vendor {accelerator().vendor_id || "Unknown"} · Device {accelerator().device_id || "Unknown"}</Text>
+                  </View>
+                )}</Each>
+                {snapshot().accelerator_devices.length === 0 ? <Text class="text-xs text-muted-foreground">{snapshot().accelerator_inventory_status === "denied" ? "Accelerator inventory permission has not been granted." : snapshot().accelerator_inventory_status === "unsupported" ? "Accelerator discovery is not implemented for this platform adapter yet." : "No supported accelerator was detected through the available operating-system interfaces."}</Text> : null}
                 <Text class="font-semibold text-foreground">Battery status</Text>
                 <Each of={snapshot().batteries}>{(battery) => (
                   <View class="flex-row items-center justify-between border-b border-border py-2">

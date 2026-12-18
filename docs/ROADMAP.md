@@ -16,7 +16,7 @@
 - [x] CPU core inventory and frequencies where exposed
 - [x] Best-effort temperature sensor inventory
 - [x] Network interface counters and mounted volume capacity
-- [x] Linux GPU identity/VRAM, battery and TCP/UDP endpoint inventory
+- [x] Linux GPU identity/VRAM, best-effort NPU/TPU/DSP/FPGA accelerator identification, battery and TCP/UDP endpoint inventory
 - [x] Bounded directory usage analysis with symlink skipping and traversal limits
 - [ ] OS-managed background sampling service, subject to platform lifecycle rules
 
@@ -27,7 +27,7 @@
 - [x] macOS launchctl loaded-job inventory (read-only)
 - [x] Linux, Windows and macOS startup-entry inventory (read-only)
 - [x] Local app-event audit history
-- [ ] Expand native GPU, battery, service and startup adapters and validate on real devices
+- [ ] Expand native GPU, AI accelerator, battery, service and startup adapters on Windows, macOS, Android and iOS; validate on real devices
 - [ ] File explorer and richer disk analysis (read-only)
 
 ## Milestone 3 — Automation and extensibility
@@ -54,6 +54,7 @@
 - [x] Read-only Linux effective UID, capability-mask and procfs/sysfs readability diagnostics
 - [x] Add versioned OS diagnostic schema and status vocabulary: granted, denied, restricted, not_required, unsupported, not_checked, error
 - [ ] Add Android/iOS/macOS permission integration tests on physical/emulated targets
+- [ ] Add cross-platform NPU/TPU/DSP/VPU/FPGA detection through supported OS APIs and vendor SDKs without mandatory runtime dependencies
 - [ ] Add revocation tests proving collectors stop reading protected sources
 
 ## Milestone 5 — Release engineering

@@ -144,6 +144,11 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     #[cfg(not(target_os="linux"))]
     let (batteries,gpu_devices,network_connections):(Vec<serde_json::Value>,Vec<serde_json::Value>,Vec<serde_json::Value>)=(Vec::new(),Vec::new(),Vec::new());
     #[cfg(target_os="linux")]
+    let accelerator_devices = if grants.gpu_inventory { linux_accelerator_inventory() } else { Vec::new() };
+    #[cfg(not(target_os="linux"))]
+    let accelerator_devices: Vec<serde_json::Value> = Vec::new();
+    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(target_os="linux") { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
+    #[cfg(target_os="linux")]
     let (services,startup_entries)=linux_services_and_startup(grants.service_inventory,grants.startup_inventory);
     #[cfg(target_os="macos")]
     let (services,startup_entries)=macos_services_and_startup(grants.service_inventory,grants.startup_inventory);
@@ -157,15 +162,83 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "memory_total_bytes":memory_total_bytes,"memory_used_bytes":memory_used_bytes,
       "storage_total_bytes":storage_total_bytes,"storage_used_bytes":storage_used_bytes,
       "cpu_cores":cpu_cores,"disks":disk_details,"network_interfaces":network_interfaces,
-      "temperature_sensors":sensors,"batteries":batteries,"gpu_devices":gpu_devices,
+      "temperature_sensors":sensors,"batteries":batteries,"gpu_devices":gpu_devices,"accelerator_devices":accelerator_devices,"accelerator_inventory_status":accelerator_inventory_status,
       "network_connections":network_connections,"services":services,"startup_entries":startup_entries,"processes":processes,"permission_diagnostics":permission_diagnostics,
       "capabilities":{"system_metrics":grants.system_metrics,"process_inventory":grants.process_inventory&&!processes.is_empty(),
       "cpu_core_inventory":grants.cpu_core_inventory&&!cpu_cores.is_empty(),"disk_inventory":grants.disk_inventory&&!disk_details.is_empty(),
       "network_inventory":grants.network_inventory&&!network_interfaces.is_empty(),"temperature_sensors":grants.temperature_sensors&&sensors.iter().any(|s|s["temperature_celsius"].is_number()),
-      "battery_inventory":grants.battery_inventory&&!batteries.is_empty(),"gpu_inventory":grants.gpu_inventory&&!gpu_devices.is_empty(),
+      "battery_inventory":grants.battery_inventory&&!batteries.is_empty(),"gpu_inventory":grants.gpu_inventory&&!gpu_devices.is_empty(),"accelerator_inventory":grants.gpu_inventory && accelerator_inventory_status=="detected",
       "network_connection_inventory":grants.network_connection_inventory&&!network_connections.is_empty(),
       "service_inventory":grants.service_inventory&&!services.is_empty(),"startup_inventory":grants.startup_inventory&&!startup_entries.is_empty(),
       "process_termination":false,"service_control":false}}).to_string()
+}
+
+
+#[cfg(target_os = "linux")]
+fn classify_linux_accelerator(vendor_id: &str, class_id: &str, driver: &str) -> Option<&'static str> {
+    let vendor = vendor_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+    let class = class_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+    let driver = driver.to_ascii_lowercase();
+    if vendor == "1ac1" || driver.contains("apex") || driver.contains("edgetpu") { return Some("TPU"); }
+    if vendor == "1e60" || driver.contains("hailo") || driver.contains("amdxdna")
+        || driver.contains("ivpu") || (class == "120000" && (vendor == "8086" || vendor == "1022")) {
+        return Some("NPU");
+    }
+    if vendor == "17cb" || driver.contains("q6") || driver.contains("dsp") { return Some("DSP"); }
+    if vendor == "10ee" || vendor == "1172" { return Some("FPGA"); }
+    if class == "120000" || class.starts_with("0b") { return Some("AI accelerator"); }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn linux_accelerator_inventory() -> Vec<serde_json::Value> {
+    use serde_json::json;
+    use std::{collections::BTreeSet, fs, path::PathBuf};
+    let mut devices = Vec::new();
+    let mut seen = BTreeSet::new();
+
+    let mut candidates: Vec<(PathBuf, String)> = Vec::new();
+    if let Ok(entries) = fs::read_dir("/sys/bus/pci/devices") {
+        for entry in entries.flatten() { candidates.push((entry.path(), "PCI".to_owned())); }
+    }
+    if let Ok(entries) = fs::read_dir("/sys/class/accel") {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let device = path.join("device");
+            candidates.push((if device.exists() { device } else { path }, "Linux accel class".to_owned()));
+        }
+    }
+
+    for (path, interface) in candidates {
+        let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let identity = canonical.to_string_lossy().into_owned();
+        if !seen.insert(identity) { continue; }
+        let vendor_id = fs::read_to_string(canonical.join("vendor")).unwrap_or_default().trim().to_owned();
+        let device_id = fs::read_to_string(canonical.join("device")).unwrap_or_default().trim().to_owned();
+        let class_id = fs::read_to_string(canonical.join("class")).unwrap_or_default().trim().to_owned();
+        let driver = fs::read_link(canonical.join("driver")).ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "unknown".to_owned());
+        let Some(kind) = classify_linux_accelerator(&vendor_id, &class_id, &driver) else { continue; };
+        let vendor = match vendor_id.trim_start_matches("0x").to_ascii_lowercase().as_str() {
+            "1ac1" => "Google Coral",
+            "1e60" => "Hailo",
+            "8086" => "Intel",
+            "1022" => "AMD",
+            "17cb" => "Qualcomm",
+            "10ee" => "AMD Xilinx",
+            "1172" => "Intel FPGA",
+            _ => "Unknown vendor",
+        };
+        let name = format!("{} {} ({})", vendor, kind, canonical.file_name().unwrap_or_default().to_string_lossy());
+        devices.push(json!({
+            "kind": kind, "name": name, "vendor": vendor,
+            "vendor_id": vendor_id, "device_id": device_id,
+            "driver": driver, "interface": interface,
+            "source": canonical.to_string_lossy()
+        }));
+    }
+    devices
 }
 
 #[cfg(target_os = "linux")]
@@ -357,10 +430,10 @@ fn snapshot_json(_grants: &PermissionSet) -> String {
         "cpu_percent": 0, "memory_total_bytes": 0, "memory_used_bytes": 0,
         "storage_total_bytes": 0, "storage_used_bytes": 0, "cpu_cores": [], "disks": [],
         "network_interfaces": [], "temperature_sensors": [], "batteries": [],
-        "gpu_devices": [], "network_connections": [], "services": [], "startup_entries": [], "processes": [], "permission_diagnostics":permission_diagnostics_json(),
+        "gpu_devices": [], "accelerator_devices": [], "accelerator_inventory_status": "unsupported", "network_connections": [], "services": [], "startup_entries": [], "processes": [], "permission_diagnostics":permission_diagnostics_json(),
         "capabilities": {"system_metrics": false, "process_inventory": false, "cpu_core_inventory": false,
             "disk_inventory": false, "network_inventory": false, "temperature_sensors": false,
-            "battery_inventory": false, "gpu_inventory": false, "network_connection_inventory": false,
+            "battery_inventory": false, "gpu_inventory": false, "accelerator_inventory": false, "network_connection_inventory": false,
             "service_inventory": false, "startup_inventory": false,
             "process_termination": false, "service_control": false}
     }).to_string()
@@ -376,7 +449,7 @@ mod tests {
         assert!(value.get("permission_diagnostics").is_some());
         assert_eq!(value["capabilities"]["process_termination"], false);
         assert_eq!(value["capabilities"]["service_control"], false);
-        for field in ["batteries", "gpu_devices", "network_connections", "services", "startup_entries"] {
+        for field in ["batteries", "gpu_devices", "accelerator_devices", "accelerator_inventory_status", "network_connections", "services", "startup_entries"] {
             assert!(value.get(field).is_some(), "missing {field}");
         }
     }
@@ -385,7 +458,7 @@ mod tests {
     fn native_snapshot_has_resource_and_inventory_fields() {
         let value: serde_json::Value = serde_json::from_str(&snapshot_json(&PermissionSet::default())).expect("valid JSON");
         for field in ["cpu_percent", "memory_total_bytes", "processes", "cpu_cores", "disks",
-            "network_interfaces", "temperature_sensors", "batteries", "gpu_devices", "network_connections", "services", "startup_entries"] {
+            "network_interfaces", "temperature_sensors", "batteries", "gpu_devices", "accelerator_devices", "network_connections", "services", "startup_entries"] {
             assert!(value.get(field).is_some(), "missing {field}");
         }
         assert!(value["processes"].is_array());
@@ -450,6 +523,16 @@ mod permission_tests {
 #[cfg(test)]
 mod diagnostics_tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn accelerator_classifier_identifies_common_accelerator_families() {
+        assert_eq!(classify_linux_accelerator("0x1ac1", "0x000000", "apex"), Some("TPU"));
+        assert_eq!(classify_linux_accelerator("0x1e60", "0x120000", "hailo_pci"), Some("NPU"));
+        assert_eq!(classify_linux_accelerator("0x8086", "0x120000", "ivpu"), Some("NPU"));
+        assert_eq!(classify_linux_accelerator("0x10ee", "0x000000", "xilinx"), Some("FPGA"));
+        assert_eq!(classify_linux_accelerator("0xffff", "0x030000", "unknown"), None);
+    }
+
     #[test]
     fn permission_diagnostics_follow_versioned_schema() {
         let value = permission_diagnostics_json();

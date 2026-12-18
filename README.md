@@ -9,7 +9,7 @@
 - Native Shell TSX application shell with responsive navigation.
 - Rust native module for CPU, memory, CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
 - Read-only process list with search by process name/PID, CPU/memory/name sorting, and selectable process detail inspection (PID, state, CPU and memory).
-- Hardware page with per-core utilization/frequency and OS-exposed temperature sensors.
+- Hardware page with per-core utilization/frequency, OS-exposed temperature sensors, GPU inventory and read-only AI accelerator discovery (NPU, TPU, DSP, FPGA and generic accelerator classes where exposed).
 - Storage page with mounted volume, filesystem and capacity details.
 - Network page with per-interface cumulative receive/transmit counters (not throughput rates).
 - History page with up to 30 locally persisted resource samples (CPU, memory and storage), captured manually or by opt-in automatic monitoring; users can clear saved history.
@@ -82,7 +82,7 @@ nsh package --target web
 
 ## Current limitations
 
-This is the first MVP implementation, not a full system-control suite. Linux GPU identity/VRAM, battery capacity/status and TCP/UDP socket inventories are best-effort. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Other platform-specific hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
+This is the first MVP implementation, not a full system-control suite. Linux GPU identity/VRAM, PCI/Linux accel-class AI accelerator discovery (including recognized NPU, TPU, DSP and FPGA vendor/driver signatures), battery capacity/status and TCP/UDP socket inventories are best-effort. Accelerator utilization, TOPS, memory bandwidth and active inference workloads are not reported. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Other platform-specific hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
 
 
 ## Additional monitoring
