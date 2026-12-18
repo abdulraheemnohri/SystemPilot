@@ -136,7 +136,7 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let mut system = System::new();
     run_if_granted(grants.system_metrics || grants.cpu_core_inventory, || system.refresh_cpu_all());
     run_if_granted(grants.system_metrics, || system.refresh_memory());
-    run_if_granted(grants.process_inventory, || system.refresh_processes(ProcessesToUpdate::All, true));
+    run_if_granted(grants.process_inventory, || { system.refresh_processes(ProcessesToUpdate::All, true); });
     let cpu_percent = if grants.system_metrics { system.global_cpu_usage().clamp(0.0, 100.0) } else { 0.0 };
     let memory_total_bytes = if grants.system_metrics { system.total_memory() } else { 0 };
     let memory_used_bytes = if grants.system_metrics { system.used_memory() } else { 0 };
