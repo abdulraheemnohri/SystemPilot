@@ -26,6 +26,7 @@ test("hardware, storage and network screens expose native inventories", async ()
 
   await app.press("Storage");
   expect(app.texts().join("\n")).toContain("Mounted volumes");
+  expect(app.texts().join("\n")).toContain("% used");
 
   await app.press("Network");
   expect(app.texts().join("\n")).toContain("Network interfaces");
