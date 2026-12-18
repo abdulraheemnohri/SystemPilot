@@ -39,7 +39,8 @@
 - [ ] Signed plugin manifests and capability declarations
 - [x] Clipboard JSON export for resource history and settings; schema-checked settings import
 - [x] Keyboard shortcuts for refresh and page navigation; Urdu navigation labels and accessible input labels
-- [ ] Full-screen Urdu localization and target-by-target accessibility audit
+- [x] Offline interface localization foundation with English default and Urdu, Arabic, Spanish and French language choices for translated interface strings
+- [ ] Complete translation coverage audit, locale-specific date/number formatting and target-by-target accessibility audit
 
 ## Milestone 4 — Release
 - [ ] Platform-specific CI runners and SDK setup

@@ -1,8 +1,105 @@
-import { mount, signal, Text, View, Scroll, Each, effect, cleanup, lifecycle, Clipboard, keymap } from "nsh";
+import { mount, signal, Text as NativeText, View, Scroll, Each, effect, cleanup, lifecycle, Clipboard, keymap } from "nsh";
 import { Window } from "nsh/desktop";
 import { Storage } from "nsh/storage";
 import { Button as BaseButton, Input } from "nsh/base";
 import { SystemInfo } from "systempilot-native";
+
+const LANGUAGE_CODES = ["en", "ur", "ar", "es", "fr"] as const;
+type LanguageCode = typeof LANGUAGE_CODES[number];
+let activeLanguage: LanguageCode = "en";
+
+const TRANSLATIONS: Record<Exclude<LanguageCode, "en">, Record<string, string>> = {
+  ur: {
+    "SystemPilot": "سسٹم پائلٹ", "NATIVE CONTROL CENTER": "مقامی سسٹم کنٹرول سینٹر", "WORKSPACE": "ورک اسپیس", "DEVICE": "ڈیوائس", "● Local-only session": "● صرف مقامی سیشن", "↻ Refresh": "↻ ریفریش",
+    "Overview": "جائزہ", "Processes": "پروسیسز", "Hardware": "ہارڈویئر", "Storage": "اسٹوریج", "Network": "نیٹ ورک", "History": "ہسٹری", "Services": "سروسز", "Automation": "آٹومیشن", "Security": "سیکیورٹی", "Settings": "ترتیبات",
+    "Top processes": "زیادہ استعمال کرنے والے پروسیسز", "View all →": "سب دیکھیں →", "PROCESS": "پروسیس", "PID": "پی آئی ڈی", "CPU": "سی پی یو", "MEMORY": "میموری", "No process details are available on this target.": "اس پلیٹ فارم پر پروسیس کی تفصیلات دستیاب نہیں۔",
+    "Capability status": "صلاحیتوں کی صورتحال", "Process termination: Disabled in MVP": "پروسیس ختم کرنا: MVP میں بند", "Service control: Disabled in MVP": "سروس کنٹرول: MVP میں بند", "SystemPilot is read-only by default. Unsupported platform capabilities are never simulated.": "SystemPilot ڈیفالٹ طور پر صرف معلومات پڑھتا ہے۔ غیر معاون صلاحیتوں کی نقل نہیں کی جاتی۔",
+    "Process inventory · read only": "پروسیس فہرست · صرف مطالعہ", "Search by process name or PID. Ending processes is intentionally unavailable in this MVP.": "پروسیس نام یا PID سے تلاش کریں۔ اس MVP میں پروسیس ختم کرنے کی سہولت موجود نہیں۔",
+    "Sort: CPU": "ترتیب: CPU", "Sort: Memory": "ترتیب: میموری", "Sort: Name": "ترتیب: نام", "Process details": "پروسیس کی تفصیلات", "Clear": "صاف کریں", "Read-only inspection. No process signals or termination controls are exposed.": "صرف مطالعہ۔ پروسیس ختم کرنے یا سگنل بھیجنے کے کنٹرول موجود نہیں۔",
+    "No process entries are exposed by this platform.": "یہ پلیٹ فارم پروسیس کی فہرست فراہم نہیں کرتا۔", "No matching processes. Try another name or PID.": "کوئی مماثل پروسیس نہیں ملا۔ دوسرا نام یا PID آزمائیں۔",
+    "CPU cores": "CPU کورز", "Per-core telemetry is unavailable on this target.": "اس پلیٹ فارم پر فی کور معلومات دستیاب نہیں۔", "GPU devices · best effort": "GPU ڈیوائسز · دستیابی کے مطابق", "GPU inventory is not exposed by this platform adapter. Utilization is not reported.": "اس پلیٹ فارم پر GPU فہرست دستیاب نہیں۔ استعمال کی شرح رپورٹ نہیں کی جاتی۔",
+    "Battery status": "بیٹری کی صورتحال", "Battery telemetry is unavailable on this platform or device.": "اس پلیٹ فارم یا ڈیوائس پر بیٹری کی معلومات دستیاب نہیں۔", "Temperature sensors": "درجہ حرارت سینسرز", "No temperature sensors were exposed by the operating system.": "آپریٹنگ سسٹم نے درجہ حرارت سینسرز فراہم نہیں کیے۔",
+    "Mounted volumes": "ماؤنٹ شدہ ڈرائیوز", "Volume inventory is unavailable on this target.": "اس پلیٹ فارم پر ڈرائیوز کی فہرست دستیاب نہیں۔", "Directory usage analyzer · bounded scan": "فولڈر استعمال تجزیہ · محدود اسکین", "Analyze directory": "فولڈر کا تجزیہ کریں",
+    "Resource sample history": "وسائل کے نمونوں کی ہسٹری", "Samples": "نمونے", "Window": "مدت", "30 max": "زیادہ سے زیادہ 30", "Resource trends · last 12 samples": "وسائل کا رجحان · آخری 12 نمونے", "Each bar represents one saved sample. Bar height is percentage utilization.": "ہر بار ایک محفوظ نمونہ دکھاتا ہے۔ بار کی اونچائی استعمال کی شرح ہے۔",
+    "Memory": "میموری", "Storage": "اسٹوریج", "Record sample": "نمونہ محفوظ کریں", "Clear history": "ہسٹری صاف کریں", "Export JSON": "JSON برآمد کریں", "Network interfaces": "نیٹ ورک انٹرفیسز", "↓ Received": "↓ موصول", "↑ Transmitted": "↑ ارسال",
+    "Network interface counters are unavailable on this target.": "اس پلیٹ فارم پر نیٹ ورک کاؤنٹرز دستیاب نہیں۔", "Socket inventory · read only": "ساکٹ فہرست · صرف مطالعہ", "Kernel-reported TCP/UDP endpoints. Process ownership and packet contents are not collected.": "کرنل کی فراہم کردہ TCP/UDP معلومات۔ پروسیس کی ملکیت اور پیکٹ کا مواد جمع نہیں کیا جاتا۔",
+    "Socket inventory is unavailable or not exposed by this platform.": "اس پلیٹ فارم پر ساکٹ فہرست دستیاب نہیں۔", "Installed service units · read only": "انسٹال شدہ سروسز · صرف مطالعہ", "Service inventory unavailable or no unit files found.": "سروس فہرست دستیاب نہیں یا کوئی یونٹ فائل نہیں ملی۔",
+    "Startup application entries": "اسٹارٹ اپ ایپلیکیشنز", "Startup entry inventory unavailable or empty.": "اسٹارٹ اپ فہرست دستیاب نہیں یا خالی ہے۔", "Local resource rules": "مقامی وسائل کے قواعد", "CPU utilization ≥ 80%": "CPU استعمال ≥ 80%", "Memory utilization ≥ 85%": "میموری استعمال ≥ 85%", "Storage utilization ≥ 90%": "اسٹوریج استعمال ≥ 90%", "Evaluate now": "ابھی جانچیں",
+    "Local activity audit": "مقامی سرگرمی لاگ", "No app activity recorded yet.": "ابھی تک ایپ کی کوئی سرگرمی ریکارڈ نہیں ہوئی۔", "Clear audit history": "سرگرمی لاگ صاف کریں", "Automatic monitoring": "خودکار نگرانی", "Off": "بند", "5 seconds": "5 سیکنڈ", "15 seconds": "15 سیکنڈ", "30 seconds": "30 سیکنڈ", "Refresh now": "ابھی ریفریش کریں",
+    "Settings backup": "ترتیبات کا بیک اپ", "Export settings": "ترتیبات برآمد کریں", "Import from clipboard": "کلپ بورڈ سے درآمد کریں", "Navigation language": "نیویگیشن کی زبان", "English": "English", "اردو": "اردو", "Keyboard shortcuts": "کی بورڈ شارٹ کٹس",
+    "No mock data · No background telemetry upload · No automatic elevation": "فرضی ڈیٹا نہیں · پس منظر میں ڈیٹا اپ لوڈ نہیں · خودکار ایلیویشن نہیں"
+  },
+  ar: {
+    "SystemPilot": "طيار النظام", "NATIVE CONTROL CENTER": "مركز التحكم الأصلي", "WORKSPACE": "مساحة العمل", "DEVICE": "الجهاز", "● Local-only session": "● جلسة محلية فقط", "↻ Refresh": "↻ تحديث",
+    "Overview": "نظرة عامة", "Processes": "العمليات", "Hardware": "الأجهزة", "Storage": "التخزين", "Network": "الشبكة", "History": "السجل", "Services": "الخدمات", "Automation": "الأتمتة", "Security": "الأمان", "Settings": "الإعدادات",
+    "Top processes": "أكثر العمليات استهلاكاً", "View all →": "عرض الكل →", "PROCESS": "العملية", "PID": "معرّف العملية", "CPU": "المعالج", "MEMORY": "الذاكرة",
+    "Capability status": "حالة الإمكانات", "Process termination: Disabled in MVP": "إنهاء العمليات: معطّل في الإصدار الأولي", "Service control: Disabled in MVP": "التحكم بالخدمات: معطّل في الإصدار الأولي",
+    "Process inventory · read only": "قائمة العمليات · للقراءة فقط", "Search by process name or PID. Ending processes is intentionally unavailable in this MVP.": "ابحث باسم العملية أو PID. إنهاء العمليات غير متاح عمداً في هذا الإصدار.",
+    "Sort: CPU": "ترتيب: المعالج", "Sort: Memory": "ترتيب: الذاكرة", "Sort: Name": "ترتيب: الاسم", "Process details": "تفاصيل العملية", "Clear": "مسح",
+    "CPU cores": "أنوية المعالج", "GPU devices · best effort": "أجهزة GPU · حسب التوفر", "Battery status": "حالة البطارية", "Temperature sensors": "مستشعرات الحرارة",
+    "Mounted volumes": "وحدات التخزين المركّبة", "Directory usage analyzer · bounded scan": "محلل استخدام المجلدات · فحص محدود", "Analyze directory": "تحليل المجلد",
+    "Resource sample history": "سجل عينات الموارد", "Samples": "العينات", "Window": "الفترة", "30 max": "30 كحد أقصى", "Resource trends · last 12 samples": "اتجاه الموارد · آخر 12 عينة",
+    "Memory": "الذاكرة", "Storage": "التخزين", "Record sample": "تسجيل عينة", "Clear history": "مسح السجل", "Export JSON": "تصدير JSON",
+    "Network interfaces": "واجهات الشبكة", "↓ Received": "↓ مستلم", "↑ Transmitted": "↑ مرسل", "Socket inventory · read only": "قائمة المقابس · للقراءة فقط",
+    "Installed service units · read only": "وحدات الخدمة المثبتة · للقراءة فقط", "Startup application entries": "تطبيقات بدء التشغيل",
+    "Local resource rules": "قواعد الموارد المحلية", "CPU utilization ≥ 80%": "استخدام المعالج ≥ 80%", "Memory utilization ≥ 85%": "استخدام الذاكرة ≥ 85%", "Storage utilization ≥ 90%": "استخدام التخزين ≥ 90%",
+    "Evaluate now": "تقييم الآن", "Local activity audit": "سجل النشاط المحلي", "No app activity recorded yet.": "لم يتم تسجيل أي نشاط للتطبيق بعد.", "Clear audit history": "مسح سجل النشاط",
+    "Automatic monitoring": "المراقبة التلقائية", "Off": "إيقاف", "5 seconds": "5 ثوانٍ", "15 seconds": "15 ثانية", "30 seconds": "30 ثانية", "Refresh now": "تحديث الآن",
+    "Settings backup": "نسخ الإعدادات احتياطياً", "Export settings": "تصدير الإعدادات", "Import from clipboard": "استيراد من الحافظة", "Navigation language": "لغة التنقل", "English": "English", "اردو": "الأردية", "Keyboard shortcuts": "اختصارات لوحة المفاتيح",
+    "No mock data · No background telemetry upload · No automatic elevation": "لا بيانات وهمية · لا رفع في الخلفية · لا صلاحيات مرتفعة تلقائياً"
+  },
+  es: {
+    "SystemPilot": "SystemPilot", "NATIVE CONTROL CENTER": "CENTRO DE CONTROL NATIVO", "WORKSPACE": "ESPACIO DE TRABAJO", "DEVICE": "DISPOSITIVO", "● Local-only session": "● Sesión solo local", "↻ Refresh": "↻ Actualizar",
+    "Overview": "Resumen", "Processes": "Procesos", "Hardware": "Hardware", "Storage": "Almacenamiento", "Network": "Red", "History": "Historial", "Services": "Servicios", "Automation": "Automatización", "Security": "Seguridad", "Settings": "Configuración",
+    "Top processes": "Procesos principales", "View all →": "Ver todos →", "PROCESS": "PROCESO", "PID": "PID", "CPU": "CPU", "MEMORY": "MEMORIA",
+    "Capability status": "Estado de capacidades", "Process termination: Disabled in MVP": "Finalización de procesos: desactivada en MVP", "Service control: Disabled in MVP": "Control de servicios: desactivado en MVP",
+    "Process inventory · read only": "Lista de procesos · solo lectura", "Search by process name or PID. Ending processes is intentionally unavailable in this MVP.": "Busca por nombre o PID. Finalizar procesos no está disponible en esta versión.",
+    "Sort: CPU": "Ordenar: CPU", "Sort: Memory": "Ordenar: memoria", "Sort: Name": "Ordenar: nombre", "Process details": "Detalles del proceso", "Clear": "Limpiar",
+    "CPU cores": "Núcleos de CPU", "GPU devices · best effort": "Dispositivos GPU · según disponibilidad", "Battery status": "Estado de batería", "Temperature sensors": "Sensores de temperatura",
+    "Mounted volumes": "Volúmenes montados", "Directory usage analyzer · bounded scan": "Analizador de directorios · análisis limitado", "Analyze directory": "Analizar directorio",
+    "Resource sample history": "Historial de recursos", "Samples": "Muestras", "Window": "Periodo", "30 max": "Máximo 30", "Resource trends · last 12 samples": "Tendencias · últimas 12 muestras",
+    "Memory": "Memoria", "Storage": "Almacenamiento", "Record sample": "Registrar muestra", "Clear history": "Borrar historial", "Export JSON": "Exportar JSON",
+    "Network interfaces": "Interfaces de red", "↓ Received": "↓ Recibido", "↑ Transmitted": "↑ Enviado", "Socket inventory · read only": "Conexiones · solo lectura",
+    "Installed service units · read only": "Servicios instalados · solo lectura", "Startup application entries": "Aplicaciones de inicio",
+    "Local resource rules": "Reglas de recursos locales", "CPU utilization ≥ 80%": "Uso de CPU ≥ 80%", "Memory utilization ≥ 85%": "Uso de memoria ≥ 85%", "Storage utilization ≥ 90%": "Uso de almacenamiento ≥ 90%",
+    "Evaluate now": "Evaluar ahora", "Local activity audit": "Registro de actividad local", "No app activity recorded yet.": "Aún no hay actividad registrada.", "Clear audit history": "Borrar registro",
+    "Automatic monitoring": "Supervisión automática", "Off": "Desactivado", "5 seconds": "5 segundos", "15 seconds": "15 segundos", "30 seconds": "30 segundos", "Refresh now": "Actualizar ahora",
+    "Settings backup": "Copia de seguridad", "Export settings": "Exportar configuración", "Import from clipboard": "Importar del portapapeles", "Navigation language": "Idioma de navegación", "English": "English", "اردو": "Urdu", "Keyboard shortcuts": "Atajos de teclado",
+    "No mock data · No background telemetry upload · No automatic elevation": "Sin datos ficticios · Sin telemetría en segundo plano · Sin elevación automática"
+  },
+  fr: {
+    "SystemPilot": "SystemPilot", "NATIVE CONTROL CENTER": "CENTRE DE CONTRÔLE NATIF", "WORKSPACE": "ESPACE DE TRAVAIL", "DEVICE": "APPAREIL", "● Local-only session": "● Session locale uniquement", "↻ Refresh": "↻ Actualiser",
+    "Overview": "Vue d’ensemble", "Processes": "Processus", "Hardware": "Matériel", "Storage": "Stockage", "Network": "Réseau", "History": "Historique", "Services": "Services", "Automation": "Automatisation", "Security": "Sécurité", "Settings": "Paramètres",
+    "Top processes": "Processus principaux", "View all →": "Tout voir →", "PROCESS": "PROCESSUS", "PID": "PID", "CPU": "CPU", "MEMORY": "MÉMOIRE",
+    "Capability status": "État des fonctionnalités", "Process termination: Disabled in MVP": "Arrêt des processus : désactivé dans le MVP", "Service control: Disabled in MVP": "Contrôle des services : désactivé dans le MVP",
+    "Process inventory · read only": "Liste des processus · lecture seule", "Search by process name or PID. Ending processes is intentionally unavailable in this MVP.": "Rechercher par nom ou PID. L’arrêt des processus n’est pas disponible dans cette version.",
+    "Sort: CPU": "Trier : CPU", "Sort: Memory": "Trier : mémoire", "Sort: Name": "Trier : nom", "Process details": "Détails du processus", "Clear": "Effacer",
+    "CPU cores": "Cœurs CPU", "GPU devices · best effort": "Périphériques GPU · selon disponibilité", "Battery status": "État de la batterie", "Temperature sensors": "Capteurs de température",
+    "Mounted volumes": "Volumes montés", "Directory usage analyzer · bounded scan": "Analyseur de dossiers · analyse limitée", "Analyze directory": "Analyser le dossier",
+    "Resource sample history": "Historique des ressources", "Samples": "Échantillons", "Window": "Période", "30 max": "30 maximum", "Resource trends · last 12 samples": "Tendances · 12 derniers échantillons",
+    "Memory": "Mémoire", "Storage": "Stockage", "Record sample": "Enregistrer un échantillon", "Clear history": "Effacer l’historique", "Export JSON": "Exporter JSON",
+    "Network interfaces": "Interfaces réseau", "↓ Received": "↓ Reçu", "↑ Transmitted": "↑ Envoyé", "Socket inventory · read only": "Connexions · lecture seule",
+    "Installed service units · read only": "Services installés · lecture seule", "Startup application entries": "Applications au démarrage",
+    "Local resource rules": "Règles locales des ressources", "CPU utilization ≥ 80%": "Utilisation CPU ≥ 80%", "Memory utilization ≥ 85%": "Utilisation mémoire ≥ 85%", "Storage utilization ≥ 90%": "Utilisation stockage ≥ 90%",
+    "Evaluate now": "Évaluer maintenant", "Local activity audit": "Journal d’activité local", "No app activity recorded yet.": "Aucune activité enregistrée pour le moment.", "Clear audit history": "Effacer le journal",
+    "Automatic monitoring": "Surveillance automatique", "Off": "Désactivé", "5 seconds": "5 secondes", "15 seconds": "15 secondes", "30 seconds": "30 secondes", "Refresh now": "Actualiser maintenant",
+    "Settings backup": "Sauvegarde des paramètres", "Export settings": "Exporter les paramètres", "Import from clipboard": "Importer depuis le presse-papiers", "Navigation language": "Langue de navigation", "English": "English", "اردو": "Ourdou", "Keyboard shortcuts": "Raccourcis clavier",
+    "No mock data · No background telemetry upload · No automatic elevation": "Aucune donnée fictive · Aucun envoi en arrière-plan · Aucune élévation automatique"
+  }
+};
+
+function localizedValue(value: unknown): unknown {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const translated = activeLanguage === "en" ? trimmed : TRANSLATIONS[activeLanguage][trimmed] || trimmed;
+    return value === trimmed ? translated : value.replace(trimmed, translated);
+  }
+  if (Array.isArray(value)) return value.map(localizedValue);
+  return value;
+}
+
+function Text(props: any) { return <NativeText {...props}>{localizedValue(props.children)}</NativeText>; }
+
 
 type ProcessRow = {
   pid: number;
@@ -180,7 +277,8 @@ function App() {
   const automationEnabled = signal(false);
   const automationStatus = signal("Local threshold rules are off.");
   const lastAutomationFingerprint = signal("");
-  const uiLanguage = signal("en");
+  const uiLanguage = signal<LanguageCode>("en");
+  activeLanguage = uiLanguage();
   const page = signal("Overview");
   Storage.getItem("systempilot.resource-history.v1").then((stored) => {
     try {
@@ -204,7 +302,7 @@ function App() {
   });
   Storage.getItem("systempilot.audit.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as string[] : []; if (Array.isArray(parsed)) auditLog.set(parsed.filter((x) => typeof x === "string").slice(0, 100)); } catch {} }).catch(() => {});
   Storage.getItem("systempilot.automation.enabled.v1").then((stored) => automationEnabled.set(stored === "true")).catch(() => {});
-  Storage.getItem("systempilot.ui-language.v1").then((stored) => { if (stored === "ur") uiLanguage.set("ur"); }).catch(() => {});
+  Storage.getItem("systempilot.ui-language.v1").then((stored) => { if (LANGUAGE_CODES.includes(stored as LanguageCode)) { activeLanguage = stored as LanguageCode; uiLanguage.set(activeLanguage); } }).catch(() => {});
   const recordAudit = (message: string) => { const next = [(new Date()).toLocaleString() + " · " + message, ...auditLog()].slice(0, 100); auditLog.set(next); Storage.setItem("systempilot.audit.v1", JSON.stringify(next)).catch(() => {}); };
   const selectedPid = signal<number | null>(null);
   const processQuery = signal("");
@@ -261,10 +359,10 @@ function App() {
     try {
       const raw = await Clipboard.readText();
       const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; ui_language?: string };
-      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds)) || (parsed.ui_language !== undefined && !["en", "ur"].includes(parsed.ui_language)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
+      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds)) || (parsed.ui_language !== undefined && !LANGUAGE_CODES.includes(parsed.ui_language as LanguageCode)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
       setAutoRefresh(Number(parsed.auto_refresh_seconds));
       if (typeof parsed.automation_enabled === "boolean") setAutomation(parsed.automation_enabled);
-      if (parsed.ui_language) { uiLanguage.set(parsed.ui_language); Storage.setItem("systempilot.ui-language.v1", parsed.ui_language).catch(() => {}); }
+      if (parsed.ui_language) { activeLanguage = parsed.ui_language as LanguageCode; uiLanguage.set(activeLanguage); Storage.setItem("systempilot.ui-language.v1", activeLanguage).catch(() => {}); }
       exportStatus.set("Settings imported and saved on this device"); recordAudit("Settings imported from clipboard");
     } catch { exportStatus.set("Could not read valid settings from clipboard"); }
   };
@@ -297,7 +395,7 @@ function App() {
     if ([5, 15, 30].includes(saved)) setAutoRefresh(saved);
   }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
-  const pageLabel = (name: string) => uiLanguage() === "ur" ? ({ Overview: "جائزہ", Processes: "پروسیسز", Hardware: "ہارڈویئر", Storage: "اسٹوریج", Network: "نیٹ ورک", History: "ہسٹری", Services: "سروسز", Automation: "آٹومیشن", Security: "سیکیورٹی", Settings: "ترتیبات" } as Record<string, string>)[name] || name : name;
+  const pageLabel = (name: string) => String(localizedValue(name));
   const disposeShortcuts = keymap.bind({ "mod+r": () => refresh(), "mod+1": () => page.set("Overview"), "mod+2": () => page.set("Processes"), "mod+3": () => page.set("Hardware"), "mod+4": () => page.set("Storage"), "mod+5": () => page.set("Network"), "mod+6": () => page.set("History"), "mod+7": () => page.set("Services"), "mod+8": () => page.set("Automation"), "mod+9": () => page.set("Security"), "mod+0": () => page.set("Settings") }, { when: "notEditing" });
   cleanup(() => disposeShortcuts());
   const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
@@ -327,7 +425,7 @@ function App() {
         </View>
 
         <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden">
-          <Each of={pages}>{(item) => <MobileNavItem title={item()} active={page() === item()} onPress={() => page.set(item())} />}</Each>
+          <Each of={pages}>{(item) => <MobileNavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
         </View>
 
         <View class="flex-1" style={{ minWidth: 0 }}>
@@ -640,7 +738,7 @@ function App() {
                   <Text class="font-semibold text-primary-foreground">Refresh now</Text>
                 </BaseButton>
                 <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Settings backup</Text><View class="flex-row flex-wrap gap-2"><BaseButton onPress={exportSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Export settings</Text></BaseButton><BaseButton onPress={importSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Import from clipboard</Text></BaseButton></View><Text class="text-xs text-muted-foreground">{exportStatus()}</Text></View>
-                <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Navigation language</Text><View class="flex-row gap-2"><BaseButton onPress={() => { uiLanguage.set("en"); Storage.setItem("systempilot.ui-language.v1", "en").catch(() => {}); recordAudit("Navigation language set to English"); }} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">English</Text></BaseButton><BaseButton onPress={() => { uiLanguage.set("ur"); Storage.setItem("systempilot.ui-language.v1", "ur").catch(() => {}); recordAudit("Navigation language set to Urdu"); }} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">اردو</Text></BaseButton></View><Text class="text-xs text-muted-foreground">Urdu currently translates navigation labels only; full-screen translation remains open.</Text></View>
+                <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Navigation language</Text><View class="flex-row flex-wrap gap-2">{LANGUAGE_CODES.map((code) => <BaseButton onPress={() => { activeLanguage = code; uiLanguage.set(code); Storage.setItem("systempilot.ui-language.v1", code).catch(() => {}); recordAudit("Interface language changed to " + code); }} class={uiLanguage() === code ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg border border-border px-3 py-2"}><Text class={uiLanguage() === code ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>{({ en: "English", ur: "اردو", ar: "العربية", es: "Español", fr: "Français" } as Record<LanguageCode, string>)[code]}</Text></BaseButton>)}</View><Text class="text-xs text-muted-foreground">English is the default. Language preference is saved locally and included in settings backup.</Text></View>
                 <View style={{ gap: 5 }}><Text class="font-semibold text-foreground">Keyboard shortcuts</Text><Text class="text-xs text-muted-foreground">{keymap.label("mod+r")} Refresh · {keymap.label("mod+1")}–{keymap.label("mod+0")} Navigate pages (disabled while editing text).</Text></View>
               </View>
             ) : (

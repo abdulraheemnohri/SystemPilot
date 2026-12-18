@@ -142,3 +142,31 @@ test("settings exposes keyboard shortcuts and Urdu navigation language", async (
   expect(app.texts()).toContain("Keyboard shortcuts");
   expect(app.texts()).toContain("اردو");
 });
+
+
+test("settings offers multiple interface languages with English as default", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  expect(app.texts()).toContain("English");
+  expect(app.texts()).toContain("Español");
+  expect(app.texts()).toContain("Français");
+  expect(app.texts()).toContain("العربية");
+  expect(app.texts()).toContain("اردو");
+});
+
+test("Spanish language selection translates navigation and process screen", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  await app.press("Español");
+  await app.press("Procesos");
+  expect(app.texts()).toContain("Lista de procesos · solo lectura");
+  expect(app.texts()).toContain("Ordenar: CPU");
+});
+
+test("Urdu language selection translates primary screens and settings controls", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  await app.press("اردو");
+  expect(app.texts()).toContain("ترتیبات");
+  expect(app.texts()).toContain("نیویگیشن کی زبان");
+});

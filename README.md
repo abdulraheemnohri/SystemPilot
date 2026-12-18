@@ -96,4 +96,4 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 - **Automation:** opt-in local CPU ≥80%, memory ≥85% and storage ≥90% alerts, evaluated during foreground snapshots.
 - **Security:** local app-event audit history (up to 100 events), not an OS-wide security audit log.
 - **Keyboard:** refresh and page-navigation shortcuts via NSH keymap; shortcuts do not fire while text fields are being edited.
-- **Language:** Urdu navigation labels are available; the rest of the interface remains English pending complete translation.
+- **Languages:** English is the default. Offline interface language choices include Urdu, Arabic, Spanish and French. A built-in translation dictionary localizes shared UI labels and messages; untranslated text falls back to English. The preference is stored locally and included in settings backup.
