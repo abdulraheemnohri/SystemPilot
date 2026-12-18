@@ -296,7 +296,7 @@ function App() {
     historyReady.set(true);
   });
   Storage.getItem("systempilot.audit.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as string[] : []; if (Array.isArray(parsed)) auditLog.set(parsed.filter((x) => typeof x === "string").slice(0, 100)); } catch {} }).catch(() => {});
-  Storage.getItem("systempilot.automation.enabled.v1").then((stored) => automationEnabled.set(stored === "true")).catch(() => {});
+  Storage.getItem("systempilot.automation.enabled.v1").then(async (stored) => { await permissionsReady; const allowed = stored === "true" && permissions().automation_rules; automationEnabled.set(allowed); if (stored === "true" && !allowed) { automationStatus.set("Saved automation preference ignored because Local automation rules permission is denied."); Storage.setItem("systempilot.automation.enabled.v1", "false").catch(() => {}); } }).catch(() => {});
   const recordAudit = (message: string) => { const next = [(new Date()).toLocaleString() + " · " + message, ...auditLog()].slice(0, 100); auditLog.set(next); Storage.setItem("systempilot.audit.v1", JSON.stringify(next)).catch(() => {}); };
   const selectedPid = signal<number | null>(null);
   const processQuery = signal("");
@@ -328,7 +328,7 @@ function App() {
     try { const result = JSON.parse(SystemInfo.directoryUsage(path, permissions().directory_analysis)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
     catch { directoryReport.set(null); directoryStatus.set("Directory scan failed; check the path and permissions."); }
   };
-  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); };
+  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "process_inventory" && !enabled) selectedPid.set(null); if (id === "directory_analysis" && !enabled) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); } if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); if (id === "clipboard_export" && !enabled) exportStatus.set("Clipboard access permission revoked."); };
   const refresh = () => {
     const next = applyPermissionPreferences(readSnapshot(permissions()), permissions());
     evaluateAutomation(next);
@@ -392,9 +392,11 @@ function App() {
     const timer = setInterval(() => refresh(), seconds * 1000);
     cleanup(() => clearInterval(timer));
   });
-  Storage.getItem("systempilot.auto-refresh-seconds.v1").then((stored) => {
+  Storage.getItem("systempilot.auto-refresh-seconds.v1").then(async (stored) => {
+    await permissionsReady;
     const saved = Number(stored);
     if ([5, 15, 30].includes(saved) && permissions().automatic_monitoring) setAutoRefresh(saved);
+    else if ([5, 15, 30].includes(saved)) Storage.setItem("systempilot.auto-refresh-seconds.v1", "0").catch(() => {});
   }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const pageLabel = (name: string) => name;
