@@ -336,7 +336,7 @@ function App() {
   const uiLanguage = signal<LanguageCode>("en");
   activeLanguage = uiLanguage();
   const page = signal("Overview");
-  Storage.getItem("systempilot.permissions.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const next = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed[definition.id] === "boolean") next[definition.id] = parsed[definition.id] as boolean; permissions.set(next); const current = applyPermissionPreferences(readSnapshot(), next); snapshot.set(current); if (next.local_history) history.set([toResourceSample(current)]); } catch { permissions.set({ ...DEFAULT_PERMISSIONS }); } }).catch(() => {});
+  Storage.getItem("systempilot.permissions.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const next = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed[definition.id] === "boolean") next[definition.id] = parsed[definition.id] as boolean; permissions.set(next); const current = applyPermissionPreferences(readSnapshot(), next); snapshot.set(current); if (next.local_history) history.set([toResourceSample(current)]); else history.set([]); } catch { permissions.set({ ...DEFAULT_PERMISSIONS }); } }).catch(() => {});
   Storage.getItem("systempilot.resource-history.v1").then((stored) => {
     try {
       const parsed = stored ? JSON.parse(stored) as ResourceSample[] : [];
@@ -346,8 +346,9 @@ function App() {
         Number.isFinite(sample.memory_percent) &&
         Number.isFinite(sample.storage_percent)
       ).slice(-30) : [];
-      history.set(safe.length ? safe : [toResourceSample(initialSnapshot)]);
-      historyStatus.set(safe.length ? "History restored from this device" : "No saved samples yet");
+      const permitted = permissions().local_history;
+      history.set(permitted ? (safe.length ? safe : [toResourceSample(snapshot())]) : []);
+      historyStatus.set(!permitted ? "Local history permission is disabled" : safe.length ? "History restored from this device" : "No saved samples yet");
     } catch {
       history.set([toResourceSample(initialSnapshot)]);
       historyStatus.set("Saved history could not be read");
@@ -391,7 +392,7 @@ function App() {
     try { const result = JSON.parse(SystemInfo.directoryUsage(path)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
     catch { directoryReport.set(null); directoryStatus.set("Directory scan failed; check the path and permissions."); }
   };
-  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "local_history" && !enabled) { history.set([]); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); };
+  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); };
   const refresh = () => {
     const next = applyPermissionPreferences(readSnapshot(), permissions());
     evaluateAutomation(next);
@@ -408,6 +409,8 @@ function App() {
     }
   };
   const exportHistory = async () => {
+    if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
+    if (!permissions().local_history) { exportStatus.set("Grant Local history permission before exporting history"); return; }
     try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.history.v1", exported_at: new Date().toISOString(), samples: history() }, null, 2)); exportStatus.set("History JSON copied to clipboard"); recordAudit("Resource history exported to clipboard"); }
     catch { exportStatus.set("Clipboard access denied or unavailable"); }
   };
