@@ -205,6 +205,14 @@ test("hardware inventory UI continues to expose GPU and battery data sections", 
 });
 
 
+test("revoked inventory permissions clear capability flags and explain unavailable data", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Processes");
+  expect(app.texts().join("\\n")).toContain("Process inventory permission is denied");
+  await app.press("Storage");
+  expect(app.texts().join("\\n")).toContain("Storage inventory permission is denied");
+});
+
 test("read-only file explorer is discoverable and states its safety boundaries", async () => {
   const app = await open("./App.tsx");
   await app.press("Files");
