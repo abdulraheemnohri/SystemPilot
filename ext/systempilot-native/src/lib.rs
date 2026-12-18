@@ -61,7 +61,8 @@ fn permission_diagnostics_json() -> serde_json::Value {
         (uid, caps)
     }).unwrap_or_else(|_| ("unknown".to_owned(), "unknown".to_owned()));
     let sysfs = if fs::read_dir("/sys").is_ok() { "granted" } else { "denied" };
-    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"linux","account":{"effective_uid":uid,"is_root":uid=="0","effective_capabilities_hex":effective_capabilities},"checks":{"procfs":{"status":proc_status,"detail":"Read-only access to /proc/self/status"},"sysfs":{"status":sysfs,"detail":"Read-only access to /sys"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"},"runtime_permissions":{"status":"not_required","detail":"Linux process access is governed by UID, capabilities, namespaces and filesystem permissions"}},"limitations":["These checks do not enumerate every path-specific ACL or mount restriction.","No privileged access is requested."]})
+    let is_root = uid == "0";
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"linux","account":{"effective_uid":uid,"is_root":is_root,"effective_capabilities_hex":effective_capabilities},"checks":{"procfs":{"status":proc_status,"detail":"Read-only access to /proc/self/status"},"sysfs":{"status":sysfs,"detail":"Read-only access to /sys"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"},"runtime_permissions":{"status":"not_required","detail":"Linux process access is governed by UID, capabilities, namespaces and filesystem permissions"}},"limitations":["These checks do not enumerate every path-specific ACL or mount restriction.","No privileged access is requested."]})
 }
 
 #[cfg(target_os = "windows")]
@@ -76,7 +77,8 @@ fn permission_diagnostics_json() -> serde_json::Value {
 fn permission_diagnostics_json() -> serde_json::Value {
     use std::process::Command;
     let uid = Command::new("id").arg("-u").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_else(|| "unknown".to_owned());
-    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"macos","account":{"effective_uid":uid,"is_root":uid=="0"},"checks":{"tcc":{"status":"not_checked","detail":"TCC authorization requires app-specific public API integration"},"filesystem_access":{"status":"not_checked","detail":"Access depends on selected path and sandbox/bookmark scope"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"}},"limitations":["TCC database contents are not queried.","No privacy prompt or privilege escalation is triggered."]})
+    let is_root = uid == "0";
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"macos","account":{"effective_uid":uid,"is_root":is_root},"checks":{"tcc":{"status":"not_checked","detail":"TCC authorization requires app-specific public API integration"},"filesystem_access":{"status":"not_checked","detail":"Access depends on selected path and sandbox/bookmark scope"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"}},"limitations":["TCC database contents are not queried.","No privacy prompt or privilege escalation is triggered."]})
 }
 
 #[cfg(target_os = "android")]

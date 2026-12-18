@@ -814,10 +814,10 @@ function App() {
                   <View class="rounded-xl border border-border p-3" style={{ gap: 6 }}>
                     <Text class="text-sm font-semibold text-foreground">Operating-system diagnostics · read only</Text>
                     <Text class="text-xs text-muted-foreground">Schema: {snapshot().permission_diagnostics?.schema || "unavailable"} · Platform: {snapshot().permission_diagnostics?.platform || snapshot().platform}</Text>
-                    {Object.entries(snapshot().permission_diagnostics?.checks || {}).map(([name, check]) => (
+                    {Object.entries(snapshot().permission_diagnostics?.checks || {} as Record<string, { status?: string; detail?: string }>).map(([name, check]) => (
                       <View class="flex-row items-start justify-between" style={{ gap: 8 }}>
                         <View style={{ flex: 1, gap: 2 }}>
-                          <Text class="text-xs font-semibold text-foreground">{name.replaceAll("_", " ")}</Text>
+                          <Text class="text-xs font-semibold text-foreground">{name.replace(/_/g, " ")}</Text>
                           <Text class="text-xs text-muted-foreground">{check.detail || "No detail supplied"}</Text>
                         </View>
                         <Text class="text-xs font-semibold text-foreground">{check.status || "not_checked"}</Text>
