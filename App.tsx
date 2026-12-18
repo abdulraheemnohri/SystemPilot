@@ -106,6 +106,14 @@ function NavItem(props: { title: string; active: boolean; onPress: () => void })
   );
 }
 
+function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
+  return (
+    <BaseButton onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl bg-primary px-2 py-3 text-center text-primary-foreground" : "w-1/3 rounded-xl px-2 py-3 text-center text-muted-foreground"}>
+      <Text class={props.active ? "text-xs font-semibold text-primary-foreground" : "text-xs text-foreground"}>{props.title}</Text>
+    </BaseButton>
+  );
+}
+
 function App() {
   const snapshot = signal(readSnapshot());
   const page = signal("Overview");
@@ -116,8 +124,8 @@ function App() {
 
   return (
     <View class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <View class="flex-1" style={{ flexDirection: "row", gap: 0 }}>
-        <View class="border-r border-border bg-card p-3" style={{ width: 218, gap: 8 }}>
+      <View class="flex-1 flex-col md:flex-row" style={{ gap: 0 }}>
+        <View class="hidden border-r border-border bg-card p-3 md:flex" style={{ width: 218, gap: 8 }}>
           <View class="flex-row items-center gap-3 px-2 py-3">
             <View class="h-10 w-10 items-center justify-center rounded-xl bg-primary">
               <Text class="font-bold text-primary-foreground">SP</Text>
@@ -135,6 +143,10 @@ function App() {
             <Text class="text-xs text-muted-foreground">{snapshot().platform}</Text>
             <Text class="text-xs text-green-500">● Local-only session</Text>
           </View>
+        </View>
+
+        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden">
+          <Each of={pages}>{(item) => <MobileNavItem title={item()} active={page() === item()} onPress={() => page.set(item())} />}</Each>
         </View>
 
         <View class="flex-1" style={{ minWidth: 0 }}>
