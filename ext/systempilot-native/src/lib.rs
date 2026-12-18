@@ -111,7 +111,7 @@ impl PermissionSet {
     fn from_json(_raw: &str) -> Self { Self }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))]
 fn snapshot_json(grants: &PermissionSet) -> String {
     use serde_json::json;
     use sysinfo::{Components, Disks, Networks, ProcessesToUpdate, System};
@@ -629,6 +629,25 @@ fn directory_usage_json(raw_path: String) -> String {
 fn directory_usage_json(path: String) -> String {
     serde_json::json!({"supported": false, "path": path, "total_bytes": 0, "file_count": 0,
         "directory_count": 0, "truncated": false, "error": "Directory analysis is currently implemented only for Linux"}).to_string()
+}
+
+
+#[cfg(target_os = "ios")]
+fn snapshot_json(_grants: &PermissionSet) -> String {
+    serde_json::json!({
+        "platform": "ios", "hostname": "permission denied", "uptime_seconds": 0,
+        "cpu_percent": 0, "memory_total_bytes": 0, "memory_used_bytes": 0,
+        "storage_total_bytes": 0, "storage_used_bytes": 0, "cpu_cores": [], "disks": [],
+        "network_interfaces": [], "temperature_sensors": [], "batteries": [],
+        "gpu_devices": [], "accelerator_devices": [], "accelerator_inventory_status": "unsupported",
+        "network_connections": [], "services": [], "startup_entries": [], "processes": [],
+        "permission_diagnostics": permission_diagnostics_json(),
+        "capabilities": {"system_metrics": false, "process_inventory": false, "process_termination": false,
+            "service_control": false, "cpu_core_inventory": false, "disk_inventory": false,
+            "network_inventory": false, "temperature_sensors": false, "battery_inventory": false,
+            "gpu_inventory": false, "accelerator_inventory": false, "network_connection_inventory": false,
+            "service_inventory": false, "startup_inventory": false}
+    }).to_string()
 }
 
 #[cfg(target_arch = "wasm32")]
