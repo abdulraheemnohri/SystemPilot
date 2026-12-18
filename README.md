@@ -122,3 +122,6 @@ Windows also performs best-effort read-only PnP/CIM discovery for accelerator-cl
 
 
 On macOS, Apple Neural Engine is represented as an integrated capability inferred from Apple M-series chip identity. SystemPilot does not claim that the Neural Engine is separately enumerated, that Core ML can execute a workload, or that utilization is available.
+
+
+On Android, SystemPilot reads SoC identity properties only and may infer integrated Google Tensor TPU, Qualcomm Hexagon DSP, MediaTek APU, Exynos NPU or Kirin NPU families. This is not direct accelerator enumeration and does not validate NNAPI/vendor runtime support or live utilization.

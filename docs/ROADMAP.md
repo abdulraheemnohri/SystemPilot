@@ -28,7 +28,8 @@
 - [x] macOS launchctl loaded-job inventory (read-only)
 - [x] Linux, Windows and macOS startup-entry inventory (read-only)
 - [x] Local app-event audit history
-- [ ] Expand native GPU, AI accelerator, battery, service and startup adapters on Android and iOS; validate on real devices
+- [ ] Expand native GPU, AI accelerator, battery, service and startup adapters on iOS; validate on real devices
+- [x] Add Android read-only SoC identity inference for Google Tensor, Qualcomm, MediaTek, Exynos and Kirin integrated AI accelerator families
 - [x] Add macOS Apple Neural Engine integrated-capability inference from Apple M-series chip identity, clearly separated from device enumeration and runtime validation
 - [x] Add best-effort read-only Windows PnP/CIM accelerator discovery with explicit runtime-not-checked status
 - [x] Add cross-platform unit coverage for Windows accelerator family classification and unknown-device rejection

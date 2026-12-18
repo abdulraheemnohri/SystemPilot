@@ -149,9 +149,11 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let accelerator_devices = if grants.gpu_inventory { windows_accelerator_inventory() } else { Vec::new() };
     #[cfg(target_os="macos")]
     let accelerator_devices = if grants.gpu_inventory { macos_accelerator_inventory() } else { Vec::new() };
-    #[cfg(not(any(target_os="linux", target_os="windows", target_os="macos")))]
+    #[cfg(target_os="android")]
+    let accelerator_devices = if grants.gpu_inventory { android_accelerator_inventory() } else { Vec::new() };
+    #[cfg(not(any(target_os="linux", target_os="windows", target_os="macos", target_os="android")))]
     let accelerator_devices: Vec<serde_json::Value> = Vec::new();
-    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(any(target_os="linux", target_os="windows", target_os="macos")) { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
+    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(any(target_os="linux", target_os="windows", target_os="macos", target_os="android")) { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
     #[cfg(target_os="linux")]
     let (services,startup_entries)=linux_services_and_startup(grants.service_inventory,grants.startup_inventory);
     #[cfg(target_os="macos")]
@@ -177,6 +179,66 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "process_termination":false,"service_control":false}}).to_string()
 }
 
+
+#[cfg(not(target_arch = "wasm32"))]
+fn classify_android_soc_accelerator(identity: &str) -> Option<(&'static str, &'static str)> {
+    let value = identity.to_ascii_lowercase();
+    if value.contains("google tensor") || value.contains("tensor g") {
+        Some(("TPU", "Google Tensor integrated TPU capability inferred from SoC identity"))
+    } else if value.contains("qualcomm") || value.contains("snapdragon") {
+        Some(("DSP", "Qualcomm Hexagon DSP/AI capability inferred from SoC identity"))
+    } else if value.contains("mediatek") || value.contains("dimensity") || value.contains("helio") {
+        Some(("NPU", "MediaTek APU capability inferred from SoC identity"))
+    } else if value.contains("exynos") {
+        Some(("NPU", "Samsung Exynos NPU capability inferred from SoC identity"))
+    } else if value.contains("kirin") || value.contains("huawei") {
+        Some(("NPU", "Kirin integrated NPU capability inferred from SoC identity"))
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_accelerator_inventory() -> Vec<serde_json::Value> {
+    use serde_json::json;
+    use std::process::Command;
+    let mut properties = Vec::new();
+    for key in ["ro.soc.manufacturer", "ro.soc.model", "ro.board.platform", "ro.hardware"] {
+        if let Ok(output) = Command::new("/system/bin/getprop").arg(key).output() {
+            if output.status.success() {
+                let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+                if !value.is_empty() { properties.push(format!("{key}={value}")); }
+            }
+        }
+    }
+    let identity = properties.join(" ");
+    let Some((kind, detail)) = classify_android_soc_accelerator(&identity) else { return Vec::new(); };
+    let vendor = if identity.to_ascii_lowercase().contains("qualcomm") || identity.to_ascii_lowercase().contains("snapdragon") {
+        "Qualcomm"
+    } else if identity.to_ascii_lowercase().contains("mediatek") || identity.to_ascii_lowercase().contains("dimensity") || identity.to_ascii_lowercase().contains("helio") {
+        "MediaTek"
+    } else if identity.to_ascii_lowercase().contains("exynos") {
+        "Samsung"
+    } else if identity.to_ascii_lowercase().contains("kirin") || identity.to_ascii_lowercase().contains("huawei") {
+        "Huawei"
+    } else {
+        "Google"
+    };
+    vec![json!({
+        "kind": kind,
+        "name": format!("{vendor} integrated AI accelerator (inferred from SoC identity)"),
+        "vendor": vendor,
+        "vendor_id": "",
+        "device_id": "",
+        "driver": "SoC-integrated; not enumerated",
+        "interface": "Android system properties",
+        "runtime_status": "not_checked",
+        "runtime_detail": format!("{detail}; this query does not verify NNAPI/vendor runtime availability or actual device execution."),
+        "utilization_status": "not_exposed",
+        "detection_basis": "system_property_soc_inference",
+        "source": identity
+    })]
+}
 
 #[cfg(target_os = "macos")]
 fn apple_silicon_has_integrated_neural_engine(chip_identity: &str) -> bool {
@@ -685,6 +747,15 @@ mod diagnostics_tests {
         assert!(apple_silicon_has_integrated_neural_engine("Apple M4 Max"));
         assert!(!apple_silicon_has_integrated_neural_engine("Intel Core i7"));
         assert!(!apple_silicon_has_integrated_neural_engine("Apple A15"));
+    }
+
+    #[test]
+    fn android_soc_classifier_only_recognizes_known_vendor_families() {
+        assert_eq!(classify_android_soc_accelerator("ro.soc.manufacturer=Google ro.soc.model=Google Tensor G4").map(|v| v.0), Some("TPU"));
+        assert_eq!(classify_android_soc_accelerator("Qualcomm Snapdragon 8 Gen 3").map(|v| v.0), Some("DSP"));
+        assert_eq!(classify_android_soc_accelerator("MediaTek Dimensity 9300").map(|v| v.0), Some("NPU"));
+        assert_eq!(classify_android_soc_accelerator("Samsung Exynos").map(|v| v.0), Some("NPU"));
+        assert_eq!(classify_android_soc_accelerator("Unknown mobile SoC"), None);
     }
 
     #[test]

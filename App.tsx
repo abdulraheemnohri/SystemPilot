@@ -578,7 +578,7 @@ function App() {
                     </View>
                     <Text class="text-xs text-muted-foreground">{accelerator().vendor} · Driver {accelerator().driver} · {accelerator().interface}</Text>
                     <Text class="text-xs text-muted-foreground">Vendor {accelerator().vendor_id || "Unknown"} · Device {accelerator().device_id || "Unknown"}</Text>
-                    <Text class="text-xs text-muted-foreground">Identification: {accelerator().detection_basis === "integrated_chip_identity_inference" ? "Integrated chip identity (inferred)" : "Operating-system device inventory"} · Runtime: {accelerator().runtime_status || "not_checked"} · Utilization: {accelerator().utilization_status || "not_exposed"}</Text>
+                    <Text class="text-xs text-muted-foreground">Identification: {accelerator().detection_basis === "integrated_chip_identity_inference" ? "Integrated chip identity (inferred)" : accelerator().detection_basis === "system_property_soc_inference" ? "SoC identity (inferred)" : "Operating-system device inventory"} · Runtime: {accelerator().runtime_status || "not_checked"} · Utilization: {accelerator().utilization_status || "not_exposed"}</Text>
                     <Text class="text-xs text-muted-foreground">{accelerator().runtime_detail || "Hardware detection does not confirm model execution support."}</Text>
                   </View>
                 )}</Each>
