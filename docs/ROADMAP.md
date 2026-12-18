@@ -12,7 +12,7 @@
 
 ## Milestone 1 — Monitoring
 - [ ] Refresh cadence with cancellation and lifecycle ownership
-- [x] Session-only resource sample history (manual capture, last 30 samples)
+- [x] Persistent on-device resource sample history (manual capture, last 30 samples)
 - [ ] Historical resource charts with persistent storage
 - [x] CPU core inventory and frequencies
 - [x] Temperature sensor inventory (best-effort OS sensor API)
