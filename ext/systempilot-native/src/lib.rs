@@ -180,14 +180,16 @@ fn snapshot_json(grants: &PermissionSet) -> String {
 }
 
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(target_os = "android", test))]
 fn classify_android_soc_accelerator(identity: &str) -> Option<(&'static str, &'static str)> {
     let value = identity.to_ascii_lowercase();
-    if value.contains("google tensor") || value.contains("tensor g") {
+    let qti_manufacturer = value.contains("ro.soc.manufacturer=qti") || value.contains("manufacturer=qti");
+    let mtk_manufacturer = value.contains("ro.soc.manufacturer=mtk") || value.contains("manufacturer=mtk");
+    if value.contains("google") && value.contains("tensor") {
         Some(("TPU", "Google Tensor integrated TPU capability inferred from SoC identity"))
-    } else if value.contains("qualcomm") || value.contains("snapdragon") {
+    } else if value.contains("qualcomm") || value.contains("snapdragon") || qti_manufacturer {
         Some(("DSP", "Qualcomm Hexagon DSP/AI capability inferred from SoC identity"))
-    } else if value.contains("mediatek") || value.contains("dimensity") || value.contains("helio") {
+    } else if value.contains("mediatek") || value.contains("dimensity") || value.contains("helio") || mtk_manufacturer {
         Some(("NPU", "MediaTek APU capability inferred from SoC identity"))
     } else if value.contains("exynos") {
         Some(("NPU", "Samsung Exynos NPU capability inferred from SoC identity"))
@@ -291,7 +293,7 @@ fn macos_accelerator_inventory() -> Vec<serde_json::Value> {
     })]
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(target_os = "windows", test))]
 fn classify_windows_accelerator(name: &str, driver: &str, class: &str, vendor: &str) -> Option<&'static str> {
     let haystack = format!("{name} {driver} {class} {vendor}").to_ascii_lowercase();
     if haystack.contains("edgetpu") || haystack.contains("coral") || haystack.contains("tpu") {
@@ -752,9 +754,13 @@ mod diagnostics_tests {
     #[test]
     fn android_soc_classifier_only_recognizes_known_vendor_families() {
         assert_eq!(classify_android_soc_accelerator("ro.soc.manufacturer=Google ro.soc.model=Google Tensor G4").map(|v| v.0), Some("TPU"));
-        assert_eq!(classify_android_soc_accelerator("Qualcomm Snapdragon 8 Gen 3").map(|v| v.0), Some("DSP"));
+        assert_eq!(classify_android_soc_accelerator("ro.soc.manufacturer=QTI ro.soc.model=SM8650").map(|v| v.0), Some("DSP"));
+        assert_eq!(classify_android_soc_accelerator("ro.soc.manufacturer=Qualcomm ro.soc.model=Snapdragon 8 Gen 3").map(|v| v.0), Some("DSP"));
+        assert_eq!(classify_android_soc_accelerator("ro.soc.manufacturer=MTK ro.soc.model=MT6989").map(|v| v.0), Some("NPU"));
         assert_eq!(classify_android_soc_accelerator("MediaTek Dimensity 9300").map(|v| v.0), Some("NPU"));
         assert_eq!(classify_android_soc_accelerator("Samsung Exynos").map(|v| v.0), Some("NPU"));
+        assert_eq!(classify_android_soc_accelerator("Huawei Kirin").map(|v| v.0), Some("NPU"));
+        assert_eq!(classify_android_soc_accelerator("Tensor G4"), None);
         assert_eq!(classify_android_soc_accelerator("Unknown mobile SoC"), None);
     }
 
