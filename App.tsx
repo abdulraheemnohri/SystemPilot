@@ -16,6 +16,13 @@ type DiskRow = { name: string; mount_point: string; file_system: string; total_b
 type NetworkRow = { name: string; received_total_bytes: number; transmitted_total_bytes: number };
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 
+type ResourceSample = {
+  time: string;
+  cpu_percent: number;
+  memory_percent: number;
+  storage_percent: number;
+};
+
 type Snapshot = {
   platform: string;
   hostname: string;
@@ -114,11 +121,40 @@ function MobileNavItem(props: { title: string; active: boolean; onPress: () => v
   );
 }
 
+function toResourceSample(value: Snapshot): ResourceSample {
+  return {
+    time: new Date().toLocaleTimeString(),
+    cpu_percent: Math.min(100, Math.max(0, value.cpu_percent)),
+    memory_percent: percent(value.memory_used_bytes, value.memory_total_bytes),
+    storage_percent: percent(value.storage_used_bytes, value.storage_total_bytes)
+  };
+}
+
+function HistoryBar(props: { label: string; value: number }) {
+  return (
+    <View style={{ gap: 5 }}>
+      <View class="flex-row items-center justify-between">
+        <Text class="text-xs text-muted-foreground">{props.label}</Text>
+        <Text class="text-xs font-semibold text-foreground">{props.value.toFixed(1)}%</Text>
+      </View>
+      <View class="h-2 overflow-hidden rounded-full bg-muted">
+        <View class="h-2 rounded-full bg-primary" style={{ width: props.value + "%" }} />
+      </View>
+    </View>
+  );
+}
+
 function App() {
-  const snapshot = signal(readSnapshot());
+  const initialSnapshot = readSnapshot();
+  const snapshot = signal(initialSnapshot);
+  const history = signal([toResourceSample(initialSnapshot)]);
   const page = signal("Overview");
-  const refresh = () => snapshot.set(readSnapshot());
-  const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "Services", "Automation", "Security", "Settings"];
+  const refresh = () => {
+    const next = readSnapshot();
+    snapshot.set(next);
+    history.set([...history(), toResourceSample(next)].slice(-30));
+  };
+  const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
   const disk = () => percent(snapshot().storage_used_bytes, snapshot().storage_total_bytes);
 
@@ -254,6 +290,34 @@ function App() {
                 )}</Each>
                 {snapshot().disks.length === 0 ? <Text class="text-sm text-muted-foreground">Volume inventory is unavailable on this target.</Text> : null}
               </View>
+            ) : page() === "History" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
+                <View style={{ gap: 4 }}>
+                  <Text class="font-semibold text-foreground">Resource sample history</Text>
+                  <Text class="text-xs text-muted-foreground">Session-only history. Each refresh records one sample; no background polling or disk persistence is enabled.</Text>
+                </View>
+                <View class="flex-row flex-wrap gap-2">
+                  <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
+                    <Text class="text-xs text-muted-foreground">Samples</Text>
+                    <Text class="text-xl font-semibold text-foreground">{history().length}</Text>
+                  </View>
+                  <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
+                    <Text class="text-xs text-muted-foreground">Window</Text>
+                    <Text class="text-xl font-semibold text-foreground">30 max</Text>
+                  </View>
+                </View>
+                <Each of={history().slice().reverse()}>{(sample) => (
+                  <View class="border-b border-border py-3" style={{ gap: 9 }}>
+                    <Text class="text-xs font-semibold text-muted-foreground">{sample().time}</Text>
+                    <HistoryBar label="CPU" value={sample().cpu_percent} />
+                    <HistoryBar label="Memory" value={sample().memory_percent} />
+                    <HistoryBar label="Storage" value={sample().storage_percent} />
+                  </View>
+                )}</Each>
+                <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
+                  <Text class="font-semibold text-primary-foreground">Record sample</Text>
+                </BaseButton>
+              </View>
             ) : page() === "Network" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
                 <Text class="font-semibold text-foreground">Network interfaces</Text>
@@ -280,7 +344,7 @@ function App() {
                 <Text class="text-xs text-muted-foreground">No mock data · No background telemetry upload · No automatic elevation</Text>
               </View>
             )}
-            <Text class="text-xs text-muted-foreground">SYSTEMPILOT MVP · LOCAL-FIRST · READ-ONLY · Refresh samples on demand</Text>
+            <Text class="text-xs text-muted-foreground">SYSTEMPILOT · LOCAL-FIRST · READ-ONLY · Session samples</Text>
           </Scroll>
         </View>
       </View>
