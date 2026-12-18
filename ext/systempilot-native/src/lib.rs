@@ -1013,6 +1013,30 @@ mod directory_tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn file_listing_caps_direct_children_at_200_and_marks_truncation() {
+        use std::{fs, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root: PathBuf = std::env::temp_dir().join(format!("systempilot-listing-cap-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for index in 0..205 {
+            fs::write(root.join(format!("entry-{index:03}.txt")), b"x").unwrap();
+        }
+
+        let value: serde_json::Value = serde_json::from_str(
+            &directory_entries_with_permission(root.to_string_lossy().to_string(), true)
+        ).unwrap();
+        assert_eq!(value["supported"], true);
+        assert_eq!(value["max_children"], 200);
+        assert_eq!(value["entries"].as_array().unwrap().len(), 200);
+        assert_eq!(value["truncated"], true);
+        assert_eq!(value["reads_file_contents"], false);
+        assert_eq!(value["follows_symlinks"], false);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[cfg(target_arch = "wasm32")]
     #[test]
     fn file_listing_reports_unsupported_in_browser_mode() {
