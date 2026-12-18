@@ -125,3 +125,8 @@ On macOS, Apple Neural Engine is represented as an integrated capability inferre
 
 
 On Android, SystemPilot reads SoC identity properties only and may infer integrated Google Tensor TPU, Qualcomm Hexagon DSP, MediaTek APU, Exynos NPU or Kirin NPU families. This is not direct accelerator enumeration and does not validate NNAPI/vendor runtime support or live utilization.
+
+
+## Windows and macOS hardware inventory
+
+Windows uses read-only WMI/CIM metadata for battery charge/state and display adapters. macOS uses `pmset -g batt` and `system_profiler SPDisplaysDataType -json` for battery and display-adapter metadata. Each inventory is gated by its own permission grant. VRAM may be unavailable on Windows providers or integrated graphics. Neither adapter reports GPU utilization or changes system settings.

@@ -140,7 +140,15 @@ fn snapshot_json(grants: &PermissionSet) -> String {
 
     #[cfg(target_os="linux")]
     let (batteries,gpu_devices,network_connections)=linux_hardware_and_sockets(grants.battery_inventory,grants.gpu_inventory,grants.network_connection_inventory);
-    #[cfg(not(target_os="linux"))]
+    #[cfg(target_os="windows")]
+    let (batteries,gpu_devices)=windows_hardware_inventory(grants.battery_inventory,grants.gpu_inventory);
+    #[cfg(target_os="windows")]
+    let network_connections: Vec<serde_json::Value> = Vec::new();
+    #[cfg(target_os="macos")]
+    let (batteries,gpu_devices)=macos_hardware_inventory(grants.battery_inventory,grants.gpu_inventory);
+    #[cfg(target_os="macos")]
+    let network_connections: Vec<serde_json::Value> = Vec::new();
+    #[cfg(not(any(target_os="linux",target_os="windows",target_os="macos")))]
     let (batteries,gpu_devices,network_connections):(Vec<serde_json::Value>,Vec<serde_json::Value>,Vec<serde_json::Value>)=(Vec::new(),Vec::new(),Vec::new());
     #[cfg(target_os="linux")]
     let accelerator_devices = if grants.gpu_inventory { linux_accelerator_inventory() } else { Vec::new() };
@@ -448,6 +456,119 @@ fn linux_accelerator_inventory() -> Vec<serde_json::Value> {
     devices
 }
 
+
+#[cfg(target_os = "windows")]
+fn windows_hardware_inventory(allow_battery: bool, allow_gpu: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use serde_json::Value;
+    use std::process::Command;
+    if !allow_battery && !allow_gpu { return (Vec::new(), Vec::new()); }
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$batteries = @(Get-CimInstance -ClassName Win32_Battery | ForEach-Object {
+  [pscustomobject]@{ name=$_.Name; capacity_percent=$_.EstimatedChargeRemaining; status=$(if ($_.BatteryStatus -eq 2) {'Charging'} elseif ($_.BatteryStatus -eq 3) {'Fully charged'} elseif ($_.BatteryStatus -eq 1) {'Discharging'} else {'Unknown'}) }
+})
+$gpus = @(Get-CimInstance -ClassName Win32_VideoController | ForEach-Object {
+  [pscustomobject]@{ name=$_.Name; vendor=$_.AdapterCompatibility; pnp_id=$_.PNPDeviceID; vram_bytes=$_.AdapterRAM; driver_version=$_.DriverVersion }
+})
+[pscustomobject]@{ batteries=$batteries; gpus=$gpus } | ConvertTo-Json -Depth 4 -Compress
+"#;
+    let output = match Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", script]).output() {
+        Ok(output) if output.status.success() => output,
+        _ => return (Vec::new(), Vec::new()),
+    };
+    let parsed: Value = match serde_json::from_slice(&output.stdout) { Ok(value) => value, Err(_) => return (Vec::new(), Vec::new()) };
+    parse_windows_hardware_payload(&parsed, allow_battery, allow_gpu)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn parse_windows_hardware_payload(parsed: &serde_json::Value, allow_battery: bool, allow_gpu: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use serde_json::json;
+    let mut batteries = Vec::new();
+    let mut gpus = Vec::new();
+    if allow_battery {
+        if let Some(items) = parsed.get("batteries").and_then(serde_json::Value::as_array) {
+            for item in items {
+                let name = item["name"].as_str().unwrap_or("Battery").trim();
+                let capacity = item["capacity_percent"].as_u64().filter(|v| *v <= 100);
+                let status = item["status"].as_str().unwrap_or("Unknown");
+                batteries.push(json!({"name":name,"capacity_percent":capacity,"status":status}));
+            }
+        }
+    }
+    if allow_gpu {
+        if let Some(items) = parsed.get("gpus").and_then(serde_json::Value::as_array) {
+            for item in items {
+                let name = item["name"].as_str().unwrap_or("Unknown GPU").trim();
+                let vendor = item["vendor"].as_str().unwrap_or("Unknown").trim();
+                let pnp = item["pnp_id"].as_str().unwrap_or("");
+                let upper = pnp.to_ascii_uppercase();
+                let extract = |needle: &str| upper.split_once(needle).map(|(_, tail)| tail.chars().take(4).collect::<String>()).unwrap_or_default();
+                let vram = item["vram_bytes"].as_u64().filter(|v| *v > 0);
+                gpus.push(json!({"name":name,"vendor_id":extract("VEN_"),"device_id":extract("DEV_"),"vram_bytes":vram,"vendor":vendor,"driver_version":item["driver_version"].as_str().unwrap_or("unknown")}));
+            }
+        }
+    }
+    (batteries, gpus)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_hardware_inventory(allow_battery: bool, allow_gpu: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use std::process::Command;
+    let batteries = if allow_battery {
+        let output = Command::new("/usr/bin/pmset").args(["-g", "batt"]).output().ok().filter(|o| o.status.success());
+        output.map(|o| parse_macos_battery_output(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+    } else { Vec::new() };
+    let gpus = if allow_gpu {
+        let output = Command::new("/usr/sbin/system_profiler").args(["SPDisplaysDataType", "-json"]).output().ok().filter(|o| o.status.success());
+        output.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok()).map(|v| parse_macos_gpu_payload(&v)).unwrap_or_default()
+    } else { Vec::new() };
+    (batteries, gpus)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_macos_battery_output(raw: &str) -> Vec<serde_json::Value> {
+    use serde_json::json;
+    raw.lines().filter(|line| line.contains('%')).filter_map(|line| {
+        let percent_text = line.split('%').next()?.rsplit(|c: char| !c.is_ascii_digit()).next()?;
+        let capacity = percent_text.parse::<u8>().ok().filter(|v| *v <= 100)?;
+        let lower = line.to_ascii_lowercase();
+        let status = if lower.contains("charging") { "Charging" } else if lower.contains("discharging") { "Discharging" } else if lower.contains("charged") { "Fully charged" } else { "Unknown" };
+        let name = line.split_whitespace().next().unwrap_or("Internal battery");
+        Some(json!({"name":name,"capacity_percent":capacity,"status":status}))
+    }).collect()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_macos_gpu_payload(value: &serde_json::Value) -> Vec<serde_json::Value> {
+    use serde_json::{json, Value};
+    fn parse_memory_size(raw: &str) -> Option<u64> {
+        let lower = raw.to_ascii_lowercase();
+        let number = lower.split_whitespace().next()?.parse::<f64>().ok()?;
+        let multiplier = if lower.contains("tb") { 1024_f64.powi(4) } else if lower.contains("gb") { 1024_f64.powi(3) } else if lower.contains("mb") { 1024_f64.powi(2) } else { return None; };
+        Some((number * multiplier) as u64)
+    }
+    fn visit(value: &Value, output: &mut Vec<Value>) {
+        match value {
+            Value::Object(map) => {
+                let model = map.get("sppci_model").or_else(|| map.get("spdisplays_name")).and_then(Value::as_str);
+                if let Some(name) = model {
+                    let vendor = map.get("spdisplays_vendor").and_then(Value::as_str).unwrap_or("Apple/Unknown");
+                    let vram_text = map.get("spdisplays_vram").and_then(Value::as_str).unwrap_or("");
+                    output.push(json!({"name":name,"vendor_id":vendor,"device_id":"","vram_bytes":parse_memory_size(vram_text)}));
+                }
+                for child in map.values() { visit(child, output); }
+            }
+            Value::Array(items) => for child in items { visit(child, output); },
+            _ => {}
+        }
+    }
+    let mut output = Vec::new();
+    visit(value, &mut output);
+    output.sort_by(|a,b| a["name"].as_str().cmp(&b["name"].as_str()));
+    output.dedup_by(|a,b| a["name"] == b["name"]);
+    output
+}
+
 #[cfg(target_os = "linux")]
 fn linux_hardware_and_sockets(allow_battery: bool, allow_gpu: bool, allow_connections: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
@@ -691,6 +812,41 @@ mod tests {
             assert!(value.get(field).is_some(), "missing {field}");
         }
     }
+
+    #[test]
+    fn windows_hardware_parser_respects_each_permission_grant() {
+        let fixture = serde_json::json!({
+            "batteries":[{"name":"Battery","capacity_percent":87,"status":"Charging"}],
+            "gpus":[{"name":"Example GPU","vendor":"Example","pnp_id":"PCI\\\\VEN_1234&DEV_ABCD","vram_bytes":4096,"driver_version":"1.2"}]
+        });
+        let (batteries, gpus) = parse_windows_hardware_payload(&fixture, true, true);
+        assert_eq!(batteries.len(), 1);
+        assert_eq!(batteries[0]["capacity_percent"], 87);
+        assert_eq!(gpus.len(), 1);
+        assert_eq!(gpus[0]["vendor_id"], "1234");
+        assert_eq!(gpus[0]["device_id"], "ABCD");
+        let (denied_batteries, denied_gpus) = parse_windows_hardware_payload(&fixture, false, false);
+        assert!(denied_batteries.is_empty());
+        assert!(denied_gpus.is_empty());
+    }
+
+    #[test]
+    fn macos_battery_parser_extracts_capacity_and_state() {
+        let rows = parse_macos_battery_output("Now drawing from 'Battery Power'\\n -InternalBattery-0 (id=1) 83%; discharging; 4:21 remaining");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["capacity_percent"], 83);
+        assert_eq!(rows[0]["status"], "Discharging");
+    }
+
+    #[test]
+    fn macos_gpu_parser_handles_system_profiler_inventory() {
+        let fixture = serde_json::json!({"SPDisplaysDataType":[{"sppci_model":"Example Integrated GPU","spdisplays_vendor":"Example","spdisplays_vram":"8 GB"}]});
+        let rows = parse_macos_gpu_payload(&fixture);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["name"], "Example Integrated GPU");
+        assert!(rows[0]["vram_bytes"].as_u64().unwrap() > 0);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn native_snapshot_has_resource_and_inventory_fields() {

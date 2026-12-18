@@ -193,3 +193,11 @@ test("navigation includes icon labels and remains usable on small layouts", asyn
   await app.press("Settings");
   expect(app.texts().join("\n")).toContain("Permission Center");
 });
+
+
+test("hardware inventory UI continues to expose GPU and battery data sections", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Hardware");
+  expect(app.texts().join("\\n")).toContain("GPU devices");
+  expect(app.texts().join("\\n")).toContain("Battery status");
+});

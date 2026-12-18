@@ -105,3 +105,12 @@ Directory-analysis consent is checked in the exported native method on every inv
 ## Platform integration boundary
 
 The current iOS Rust cross-check compiles the platform-neutral fallback adapter only. It is not an iOS app build, Swift bridge, Core ML integration, or privacy-permission integration. Android and macOS OS permission prompts likewise require platform UI bridges and native project configuration not present in this repository. UI permission toggles must not be presented as granting OS authorization.
+
+
+## Windows and macOS hardware inventory adapters
+
+- Windows battery inventory uses a static, read-only PowerShell query over Win32_Battery and reports device name, reported charge percentage and normalized charging state where exposed.
+- Windows GPU inventory uses Win32_VideoController metadata and reports adapter name, vendor, PnP vendor/device identifiers, driver version and adapter RAM where the WMI provider exposes it. AdapterRAM may be width-limited on some systems; missing values remain unavailable. GPU utilization is not reported.
+- macOS battery inventory parses the read-only `pmset -g batt` output for percentage and charging state.
+- macOS GPU inventory parses `system_profiler SPDisplaysDataType -json` for display adapter identity and VRAM where exposed.
+- Battery and GPU collection are independently gated by their existing app grants. These adapters never install drivers, change power settings or launch workloads.
