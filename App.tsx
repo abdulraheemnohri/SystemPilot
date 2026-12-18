@@ -15,7 +15,7 @@ type ProcessRow = {
 };
 
 type CpuCore = { index: number; name: string; usage_percent: number; frequency_mhz: number };
-type DiskRow = { name: string; mount_point: string; file_system: string; total_bytes: number; available_bytes: number; used_bytes: number };
+type DiskRow = { name: string; mount_point: string; file_system: string; total_bytes: number; available_bytes: number; used_bytes: number; used_percent: number; available_percent: number };
 type NetworkRow = { name: string; received_total_bytes: number; transmitted_total_bytes: number };
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
@@ -632,6 +632,7 @@ function App() {
                     <View class="h-2 overflow-hidden rounded-full bg-muted">
                       <View class="h-2 rounded-full bg-primary" style={{ width: `${percent(disk().used_bytes, disk().total_bytes)}%` }} />
                     </View>
+                    <Text class="text-xs text-muted-foreground">{disk().used_percent.toFixed(1)}% used · {disk().available_percent.toFixed(1)}% free</Text>
                     <Text class="text-xs text-muted-foreground">{bytes(disk().used_bytes)} used · {bytes(disk().available_bytes)} free · {bytes(disk().total_bytes)} total</Text>
                   </View>
                 )}</Each>
