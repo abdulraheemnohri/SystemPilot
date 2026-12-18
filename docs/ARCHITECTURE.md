@@ -96,3 +96,12 @@ Diagnostics never launch permission prompts, elevate, write system settings, or 
 ## Accelerator runtime and telemetry contract
 
 Each discovered Linux accelerator includes an explicit `runtime_status` of `not_checked`, a `runtime_detail` explanation, and `utilization_status` of `not_exposed`. These are independent from physical device discovery. A vendor/device signature or kernel driver name is not proof that an inference runtime is installed, compatible, or usable. Live utilization and memory metrics remain absent until a public, supported OS/vendor API is implemented and tested. Never infer TOPS or execution capability from PCI identity.
+
+
+## Native permission enforcement invariant
+
+Directory-analysis consent is checked in the exported native method on every invocation before path canonicalization or filesystem access. A denied request returns a zero-result denial object and does not call the scanner. This app-level grant is still separate from host OS file permissions. The scanner itself remains bounded, canonicalizes the selected path, skips symbolic links, and never mutates files.
+
+## Platform integration boundary
+
+The current iOS Rust cross-check compiles the platform-neutral fallback adapter only. It is not an iOS app build, Swift bridge, Core ML integration, or privacy-permission integration. Android and macOS OS permission prompts likewise require platform UI bridges and native project configuration not present in this repository. UI permission toggles must not be presented as granting OS authorization.

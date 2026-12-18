@@ -21,8 +21,7 @@ impl SystemInfo {
 
     /// Directory scans require an explicit grant on every native call.
     pub fn directory_usage(path: String, allowed: bool) -> String {
-        if !allowed { return serde_json::json!({"supported": true, "path": path, "error": "Permission denied: directory_analysis"}).to_string(); }
-        directory_usage_json(path)
+        directory_usage_with_permission(path, allowed)
     }
 }
 
@@ -579,6 +578,18 @@ fn windows_services_and_startup(allow_services: bool, allow_startup: bool) -> (V
     (services,startup)
 }
 
+
+fn directory_usage_with_permission(path: String, allowed: bool) -> String {
+    if !allowed {
+        return serde_json::json!({
+            "supported": true, "path": path, "total_bytes": 0,
+            "file_count": 0, "directory_count": 0, "truncated": false,
+            "error": "Permission denied: directory_analysis"
+        }).to_string();
+    }
+    directory_usage_json(path)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn directory_usage_json(raw_path: String) -> String {
     use serde_json::json;
@@ -697,6 +708,18 @@ mod tests {
 #[cfg(test)]
 mod directory_tests {
     use super::*;
+
+    #[test]
+    fn directory_scan_denies_access_before_resolving_the_requested_path() {
+        let value: serde_json::Value = serde_json::from_str(
+            &directory_usage_with_permission("/a/path/that/must/not/be/read".into(), false)
+        ).unwrap();
+        assert_eq!(value["supported"], true);
+        assert_eq!(value["error"], "Permission denied: directory_analysis");
+        assert_eq!(value["total_bytes"], 0);
+        assert_eq!(value["file_count"], 0);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn directory_scan_rejects_missing_paths_without_panicking() {
@@ -722,6 +745,22 @@ mod permission_tests {
         let malformed = PermissionSet::from_json("not-json");
         assert!(!missing.system_metrics && !missing.process_inventory && !missing.disk_inventory);
         assert!(!malformed.network_inventory && !malformed.service_inventory && !malformed.startup_inventory);
+    }
+
+
+    #[test]
+    fn every_inventory_grant_is_independent_and_defaults_to_false() {
+        let all = PermissionSet::from_json(r#"{"system_metrics":true,"process_inventory":true,"cpu_core_inventory":true,"disk_inventory":true,"network_inventory":true,"network_connection_inventory":true,"temperature_sensors":true,"battery_inventory":true,"gpu_inventory":true,"service_inventory":true,"startup_inventory":true}"#);
+        assert!(all.system_metrics && all.process_inventory && all.cpu_core_inventory);
+        assert!(all.disk_inventory && all.network_inventory && all.network_connection_inventory);
+        assert!(all.temperature_sensors && all.battery_inventory && all.gpu_inventory);
+        assert!(all.service_inventory && all.startup_inventory);
+        let partial = PermissionSet::from_json(r#"{"disk_inventory":true}"#);
+        assert!(partial.disk_inventory);
+        assert!(!partial.system_metrics && !partial.process_inventory && !partial.cpu_core_inventory);
+        assert!(!partial.network_inventory && !partial.network_connection_inventory);
+        assert!(!partial.temperature_sensors && !partial.battery_inventory && !partial.gpu_inventory);
+        assert!(!partial.service_inventory && !partial.startup_inventory);
     }
 
     #[test]

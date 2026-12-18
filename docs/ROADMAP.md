@@ -60,7 +60,8 @@
 - [x] Add versioned OS diagnostic schema and status vocabulary: granted, denied, restricted, not_required, unsupported, not_checked, error
 - [ ] Add Android/iOS/macOS permission integration tests on physical/emulated targets
 - [ ] Add cross-platform NPU/TPU/DSP/VPU/FPGA detection through supported OS APIs and vendor SDKs without mandatory runtime dependencies
-- [ ] Add revocation tests proving collectors stop reading protected sources
+- [x] Add native-boundary directory-consent regression test proving denied scans do not resolve or read the requested path
+- [ ] Add platform collector revocation tests proving protected OS sources are not opened after revocation
 
 ## Milestone 5 — Release engineering
 - [ ] Platform-specific CI runners, SDK setup and artifact builds
@@ -95,3 +96,15 @@
 - [x] Added a dashboard overview hero with runtime platform and permission count.
 - [x] Refined metric cards with visual indicators, bounded progress bars and clearer hierarchy.
 - [x] Improved desktop sidebar, mobile navigation spacing and top-bar hierarchy.
+
+
+## Platform integration readiness (honest support boundary)
+
+- Android runtime permission prompts and Storage Access Framework URI persistence require an Android Activity bridge. The current repository contains no Android Activity source or NSH lifecycle bridge, so these are not marked implemented.
+- iOS privacy authorization, security-scoped document access and Core ML device enumeration require a native Swift/Xcode target and NSH bridge. The Rust iOS cross-check is not an iOS application build and does not provide those APIs.
+- macOS TCC authorization must use each framework's public authorization APIs in a signed app target. Generic TCC database inspection is prohibited.
+- Windows resource access is path/key/service-specific. Token integrity alone is not proof of access; diagnostics must probe only user-selected resources and must never elevate.
+- GPU, battery and accelerator inventories remain platform-specific best-effort data. Empty results mean not detected or unsupported, not proof that hardware is absent.
+- No OS-managed background sampler is claimed until a platform service/worker is implemented and validated against OS lifecycle restrictions.
+- Plugin execution remains disabled until a signed manifest format, trust-root management, capability allow-list, revocation and sandbox enforcement are implemented and tested.
+- Release artifacts remain unverified until each target has a native build, signing configuration, install test and artifact retention workflow.
