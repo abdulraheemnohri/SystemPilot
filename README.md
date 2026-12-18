@@ -80,7 +80,7 @@ nsh package --target web
 
 ## Current limitations
 
-This is the first MVP implementation, not a full system-control suite. Linux-only GPU identity/VRAM, battery capacity/status and TCP/UDP socket inventories are implemented on a best-effort basis; other platform adapters, services, startup entries, directory-level storage analysis and automation remain open. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
+This is the first MVP implementation, not a full system-control suite. Linux GPU identity/VRAM, battery capacity/status and TCP/UDP socket inventories are best-effort. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Other platform-specific hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
 
 
 ## Additional monitoring
@@ -101,6 +101,6 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 
 ## User-controlled permissions
 
-All 16 optional app capabilities start denied on a fresh installation. The Settings page provides individual grant/revoke controls and stores the permission profile locally; settings backup can include this profile when clipboard access is enabled by the user. These controls are app-level consent preferences, not substitutes for OS permissions. Native platform adapters must still obey Android/iOS sandbox and runtime permissions, macOS privacy controls, Windows account/UAC boundaries and Linux file/device permissions. The current UI masks denied inventories; native collection-boundary enforcement and per-OS permission request/status adapters remain explicit roadmap work.
+All 16 optional app capabilities start denied on a fresh installation. The Settings page provides individual grant/revoke controls and stores the permission profile locally; settings backup can include this profile when clipboard access is enabled by the user. These controls are app-level consent preferences, not substitutes for OS permissions. Native platform adapters must still obey Android/iOS sandbox and runtime permissions, macOS privacy controls, Windows account/UAC boundaries and Linux file/device permissions. The Permission Center exposes each app-consent setting and clearly labels OS authorization as not checked. Native collection-boundary enforcement is implemented; per-OS permission request/status adapters remain explicit roadmap work.
 
 The following operations are not grantable: process termination; service start, stop, enable or disable; startup modification; firewall mutation; automatic elevation; or remote telemetry upload. Windows service-state inventory uses read-only Service Control Manager queries. No startup registry values are changed.

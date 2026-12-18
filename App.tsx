@@ -231,7 +231,7 @@ const DEFAULT_PERMISSIONS: PermissionMap = {
 };
 function applyPermissionPreferences(value: Snapshot, permissions: PermissionMap): Snapshot {
   const next = { ...value };
-  if (!permissions.system_metrics) { next.hostname = "permission not granted"; next.uptime_seconds = 0; next.cpu_percent = 0; next.memory_total_bytes = 0; next.memory_used_bytes = 0; next.storage_total_bytes = 0; next.storage_used_bytes = 0; }
+  if (!permissions.system_metrics) { next.hostname = "permission not granted"; next.uptime_seconds = 0; next.cpu_percent = 0; next.memory_total_bytes = 0; next.memory_used_bytes = 0; }
   if (!permissions.process_inventory) next.processes = [];
   if (!permissions.cpu_core_inventory) next.cpu_cores = [];
   if (!permissions.disk_inventory) next.disks = [];
@@ -321,7 +321,7 @@ function App() {
   const permissions = signal<PermissionMap>({ ...DEFAULT_PERMISSIONS });
   const initialSnapshot = applyPermissionPreferences(readSnapshot(permissions()), permissions());
   const snapshot = signal(initialSnapshot);
-  const history = signal([toResourceSample(initialSnapshot)]);
+  const history = signal(permissions().local_history ? [toResourceSample(initialSnapshot)] : []);
   const historyReady = signal(false);
   const historyStatus = signal("Loading saved history…");
   const exportStatus = signal("");
@@ -805,6 +805,30 @@ function App() {
                 </BaseButton>
                 <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Settings backup</Text><View class="flex-row flex-wrap gap-2"><BaseButton onPress={exportSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Export settings</Text></BaseButton><BaseButton onPress={importSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Import from clipboard</Text></BaseButton></View><Text class="text-xs text-muted-foreground">{exportStatus()}</Text></View>
                 <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Navigation language</Text><View class="flex-row flex-wrap gap-2">{LANGUAGE_CODES.map((code) => <BaseButton onPress={() => { activeLanguage = code; uiLanguage.set(code); Storage.setItem("systempilot.ui-language.v1", code).catch(() => {}); recordAudit("Interface language changed to " + code); }} class={uiLanguage() === code ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg border border-border px-3 py-2"}><Text class={uiLanguage() === code ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>{({ en: "English", ur: "اردو", ar: "العربية", es: "Español", fr: "Français" } as Record<LanguageCode, string>)[code]}</Text></BaseButton>)}</View><Text class="text-xs text-muted-foreground">English is the default. Language preference is saved locally and included in settings backup.</Text></View>
+                <View style={{ gap: 10 }}>
+                  <Text class="font-semibold text-foreground">Permission Center</Text>
+                  <Text class="text-xs text-muted-foreground">{PERMISSION_DEFINITIONS.filter((item) => permissions()[item.id]).length} of {PERMISSION_DEFINITIONS.length} permissions granted · all optional permissions default to denied.</Text>
+                  <Text class="text-xs text-muted-foreground">Current runtime: {snapshot().platform}. These switches are SystemPilot app-consent settings only. OS-level authorization is separate and is not queried or granted by this build; status: Not checked.</Text>
+                  {PERMISSION_DEFINITIONS.map((definition) => (
+                    <View class="rounded-xl border border-border p-3" style={{ gap: 6 }}>
+                      <View class="flex-row items-center justify-between">
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text class="text-sm font-semibold text-foreground">{definition.label}</Text>
+                          <Text class="text-xs text-muted-foreground">{definition.description}</Text>
+                        </View>
+                        <BaseButton onPress={() => setPermission(definition.id, !permissions()[definition.id])} class={permissions()[definition.id] ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg border border-border px-3 py-2"}>
+                          <Text class={permissions()[definition.id] ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>{permissions()[definition.id] ? "Allowed" : "Denied"}</Text>
+                        </BaseButton>
+                      </View>
+                      <Text class="text-xs text-muted-foreground">App consent: {permissions()[definition.id] ? "Granted" : "Denied"} · OS authorization: Not checked</Text>
+                    </View>
+                  ))}
+                  <Text class="font-semibold text-foreground">Platform permission availability</Text>
+                  <Text class="text-xs text-muted-foreground">Android: OS runtime permissions and scoped storage must be handled by Android adapters. iOS: sandbox and entitlements restrict system inventory. Windows: account and UAC boundaries apply. macOS: TCC privacy controls may apply. Linux: user, procfs, sysfs and filesystem permissions apply. Web: browser sandbox prevents arbitrary host inspection. GPUI/TUI: inherit the host adapter and its limits.</Text>
+                  <Text class="text-xs text-muted-foreground">OS prompts/status adapters are not yet implemented. SystemPilot never requests root, administrator elevation, jailbreak access or changes to OS security settings.</Text>
+                  <Text class="font-semibold text-foreground">Never grantable</Text>
+                  <Text class="text-xs text-muted-foreground">Process termination · service start/stop/enable/disable · startup modification · firewall mutation · automatic elevation · remote telemetry upload.</Text>
+                </View>
                 <View style={{ gap: 5 }}><Text class="font-semibold text-foreground">Keyboard shortcuts</Text><Text class="text-xs text-muted-foreground">{keymap.label("mod+r")} Refresh · {keymap.label("mod+1")}–{keymap.label("mod+0")} Navigate pages (disabled while editing text).</Text></View>
               </View>
             ) : (

@@ -69,7 +69,7 @@ Host operating system APIs
 
 ## User permission and OS access model
 
-SystemPilot keeps an app-level permission profile in local device storage. Every optional capability defaults to denied; the user grants or revokes each capability from Settings. The profile is included in the versioned settings backup. Revocation immediately masks the corresponding inventory from the app view and disables dependent features such as automatic monitoring, local automation, directory scans and clipboard transfer.
+SystemPilot keeps an app-level permission profile in local device storage. Every optional capability defaults to denied; the user grants or revokes each capability from Settings. The profile is included in the versioned settings backup. Revocation immediately masks the corresponding inventory and disables dependent features such as automatic monitoring, local automation, directory scans and clipboard transfer. The Permission Center reports OS authorization as not checked; no OS grant is implied.
 
 App-level consent is not an OS permission grant. Each native adapter must separately use the host platform's documented permission and sandbox APIs and report granted, denied, restricted, or unavailable states without requesting elevation. Android runtime permissions, iOS privacy entitlements, macOS TCC prompts, Windows account/UAC boundaries, and Linux file/device permissions are platform-owned. A generic toggle must never claim to grant these OS permissions.
 

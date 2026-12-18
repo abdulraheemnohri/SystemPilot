@@ -1,55 +1,73 @@
 # Delivery roadmap
 
-## Milestone 0 — MVP
+## Milestone 0 — MVP and verification
 - [x] NSH TSX application shell and responsive navigation
-- [x] Rust native module
-- [x] CPU, memory, storage, uptime, hostname and process snapshot on non-WASM targets
-- [x] Explicit web unsupported capability response
-- [x] Read-only process inventory
+- [x] Rust native module and read-only telemetry snapshots
+- [x] Explicit browser/WASM unsupported capability response
+- [x] Read-only process inventory and detail inspection
 - [x] Rust and NSH headless test scaffolds
-- [ ] Run NSH checks and tests on a real build host
-- [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI independently
+- [ ] Verify CI on the latest commit and fix all failures
+- [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI builds independently
 
 ## Milestone 1 — Monitoring
-- [x] Opt-in 5/15/30-second refresh cadence with cancellation and lifecycle-aware pause/resume
-- [x] Persistent on-device resource sample history (manual capture, last 30 samples)
-- [x] Local CPU, memory and storage trend charts (last 12 of up to 30 saved samples) with persistent storage
-- [x] Clear local resource history with persistence
-- [x] CPU core inventory and frequencies
-- [x] Temperature sensor inventory (best-effort OS sensor API)
-- [x] Network interfaces and cumulative traffic counters
-- [x] Storage volume inventory and capacity breakdown
-- [x] Linux sysfs GPU inventory (device IDs and VRAM where exposed); other platforms report unavailable
-- [x] Linux sysfs battery status and capacity; other platforms report unavailable
-- [x] Native directory usage analyzer with explicit path entry, symlink skipping, depth and entry caps; web reports unsupported
-- [ ] OS-managed persistent sampling service (background execution remains platform-specific)
+- [x] Opt-in 5/15/30-second foreground refresh with lifecycle-aware pause/resume
+- [x] Local resource history capped at 30 samples and user-controlled persistence
+- [x] CPU, memory and storage trend visualization
+- [x] CPU core inventory and frequencies where exposed
+- [x] Best-effort temperature sensor inventory
+- [x] Network interface counters and mounted volume capacity
+- [x] Linux GPU identity/VRAM, battery and TCP/UDP endpoint inventory
+- [x] Bounded directory usage analysis with symlink skipping and traversal limits
+- [ ] OS-managed background sampling service, subject to platform lifecycle rules
 
-## Milestone 2 — System management
-- [x] Read-only process detail inspection
-- [x] Process inventory search by name/PID and CPU, memory or name sorting
-- [ ] Safe process termination with confirmation and audit trail (intentionally excluded from the read-only MVP)
-- [x] Linux read-only systemd unit-file inventory (runtime state is not inferred)
-- [ ] Service control (intentionally excluded from the read-only MVP)
-- [x] Linux user/system XDG autostart entry inventory
-- [ ] File explorer and disk analyzer
-- [x] Local app-event audit trail (not an OS security log; no privileged actions exist)
+## Milestone 2 — Read-only system inventory
+- [x] Process search, sorting and detail inspection
+- [x] Linux systemd unit-file inventory
+- [x] Windows Service Control Manager state inventory (read-only)
+- [x] macOS launchctl loaded-job inventory (read-only)
+- [x] Linux, Windows and macOS startup-entry inventory (read-only)
+- [x] Local app-event audit history
+- [ ] Expand native GPU, battery, service and startup adapters and validate on real devices
+- [ ] File explorer and richer disk analysis (read-only)
 
 ## Milestone 3 — Automation and extensibility
-- [x] Foreground local threshold rules for CPU, memory and storage; evaluated on snapshots (no background scheduler)
-- [ ] Signed plugin manifests and capability declarations
-- [x] Clipboard JSON export for resource history and settings; schema-checked settings import
-- [x] Keyboard shortcuts for refresh and page navigation; Urdu navigation labels and accessible input labels
-- [x] Offline interface localization foundation with English default and Urdu, Arabic, Spanish and French language choices for translated interface strings
-- [ ] Complete translation coverage audit, locale-specific date/number formatting and target-by-target accessibility audit
+- [x] Foreground local CPU/memory/storage threshold rules
+- [x] Clipboard JSON export and schema-checked settings import
+- [x] Keyboard shortcuts and accessible input labels
+- [x] Offline language foundation: English, Urdu, Arabic, Spanish and French
+- [ ] Signed plugin manifests, capability declarations and runtime enforcement
+- [ ] Complete translation coverage, RTL layout and locale-aware date/number formatting
+- [ ] Accessibility audit on every target
 
-## Milestone 4 — Permission and platform coverage\n- [x] Local user-controlled permission preferences, deny-by-default, per-capability grant/revoke and settings backup support\n- [x] Explicit non-grantable destructive capabilities: process termination, service enable/disable, startup modification and automatic elevation\n- [x] Windows read-only Service Control Manager state parsing and read-only startup registry inventory\n- [x] Enforce app permission decisions at the native collection boundary; denied collectors are skipped and denied directory scans are rejected\n- [ ] Add native OS permission request/status adapters for Android, iOS, macOS, Windows and Linux where each OS exposes a permission model\n- [ ] Add permission-specific integration tests on every supported platform\n- [ ] Add OS-specific permission status adapters and interactive prompts where supported; app-level grants do not substitute for OS grants\n\n## Milestone 5 — Release
-- [ ] Platform-specific CI runners and SDK setup
-- [ ] Native screenshots and UI review in light/dark appearances
-- [ ] Installers and signed packages
-- [ ] Security review and release checklist
+## Milestone 4 — Permissions and platform coverage
+- [x] Central catalog of 16 user-configurable app capabilities
+- [x] Deny-by-default app consent, individual grant/revoke and local persistence
+- [x] Permission profile included in settings backup/restore
+- [x] Native collector enforcement for OS telemetry inventories
+- [x] Directory scanner rejects calls without an explicit app grant
+- [x] Destructive capabilities are not grantable
+- [x] Permission Center explains app consent versus OS authorization
+- [x] Platform limitation guidance for Android, iOS, Windows, macOS, Linux, Web, GPUI and TUI
+- [ ] Implement actual Android runtime permission and Storage Access Framework adapters
+- [ ] Implement iOS privacy usage descriptions and supported entitlement/status reporting
+- [ ] Implement macOS TCC status/request integration where public APIs permit
+- [ ] Implement Windows token/UAC and registry/service access status reporting
+- [ ] Implement Linux UID/capability and procfs/sysfs access diagnostics
+- [ ] Add OS permission status model: granted, denied, restricted, not_required, unsupported, not_checked, error
+- [ ] Add per-platform permission integration tests on physical/emulated targets
+- [ ] Add revocation tests proving collectors stop reading protected sources
 
-## Native permission enforcement
-- Native snapshot API requires the locally stored grant map. Missing, malformed or false grants are denied.
-- CPU/memory, process, CPU-core, disk, network, sensor, battery, GPU, socket, service and startup collection is conditional on the matching grant.
-- Directory usage rejects native calls unless the directory-analysis grant is passed.
-- Host OS privacy prompts and sandbox access remain separate platform integration work.
+## Milestone 5 — Release engineering
+- [ ] Platform-specific CI runners, SDK setup and artifact builds
+- [ ] Native screenshots and light/dark UI review
+- [ ] Installers, package signing and update strategy
+- [ ] Threat model, dependency audit and independent security review
+- [ ] Release checklist and documented platform support matrix
+
+## Security invariants
+- All optional app capabilities default to denied.
+- App consent is not represented as an operating-system permission grant.
+- Native collection is gated at the Rust boundary; missing or malformed grants are denied.
+- Directory scans require an explicit grant on every native call.
+- No automatic privilege escalation, process termination, service mutation, startup mutation, firewall mutation or remote telemetry upload.
+- Unsupported platform capabilities are reported honestly, never simulated.

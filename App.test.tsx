@@ -177,6 +177,8 @@ test("permissions are user-controlled, denied by default and reversible", async 
   await app.press("Settings");
   expect(app.texts()).toContain("User permissions");
   expect(app.texts()).toContain("0 of 16 permissions granted");
+  expect(app.texts()).toContain("OS authorization: Not checked");
+  expect(app.texts()).toContain("Platform permission availability");
   expect(app.texts()).toContain("Denied");
   await app.press("Allowed");
   expect(app.texts()).toContain("1 of 16 permissions granted");
