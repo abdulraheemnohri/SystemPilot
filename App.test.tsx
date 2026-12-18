@@ -33,7 +33,7 @@ test("resource history records bounded session samples", async () => {
   const app = await open("./App.tsx");
   await app.press("History");
   expect(app.texts()).toContain("Resource sample history");
-  expect(app.texts()).toContain("Session-only history");
+  expect(app.texts()).toContain("Up to 30 resource samples");
   expect(app.texts()).toContain("Samples");
   await app.press("Record sample");
   expect(app.texts()).toContain("2");
