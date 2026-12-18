@@ -170,3 +170,15 @@ test("Urdu language selection translates primary screens and settings controls",
   expect(app.texts()).toContain("ترتیبات");
   expect(app.texts()).toContain("نیویگیشن کی زبان");
 });
+
+
+test("permissions are user-controlled, denied by default and reversible", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  expect(app.texts()).toContain("User permissions");
+  expect(app.texts()).toContain("0 of 16 permissions granted");
+  expect(app.texts()).toContain("Denied");
+  await app.press("Allowed");
+  expect(app.texts()).toContain("1 of 16 permissions granted");
+  expect(app.texts()).toContain("Never grantable");
+});

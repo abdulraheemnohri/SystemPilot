@@ -42,7 +42,7 @@
 - [x] Offline interface localization foundation with English default and Urdu, Arabic, Spanish and French language choices for translated interface strings
 - [ ] Complete translation coverage audit, locale-specific date/number formatting and target-by-target accessibility audit
 
-## Milestone 4 — Release
+## Milestone 4 — Permission and platform coverage\n- [x] Local user-controlled permission preferences, deny-by-default, per-capability grant/revoke and settings backup support\n- [x] Explicit non-grantable destructive capabilities: process termination, service enable/disable, startup modification and automatic elevation\n- [x] Windows read-only Service Control Manager state parsing and read-only startup registry inventory\n- [ ] Enforce app permission decisions at the native collection boundary (current UI preference layer masks displayed results; OS-level prompts remain platform-owned)\n- [ ] Add native OS permission request/status adapters for Android, iOS, macOS, Windows and Linux where each OS exposes a permission model\n- [ ] Add permission-specific integration tests on every supported platform\n\n## Milestone 5 — Release
 - [ ] Platform-specific CI runners and SDK setup
 - [ ] Native screenshots and UI review in light/dark appearances
 - [ ] Installers and signed packages

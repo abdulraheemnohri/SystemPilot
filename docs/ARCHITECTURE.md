@@ -65,3 +65,12 @@ Host operating system APIs
 - Local automation evaluates CPU (80%), memory (85%) and storage (90%) thresholds on foreground snapshots only. It is not a persistent background service.
 - The local activity log records SystemPilot app events, not OS-wide security events.
 - Keyboard shortcuts use NSH's shared keymap and are disabled while editing text. Urdu translation currently covers navigation labels only.
+
+
+## User permission and OS access model
+
+SystemPilot keeps an app-level permission profile in local device storage. Every optional capability defaults to denied; the user grants or revokes each capability from Settings. The profile is included in the versioned settings backup. Revocation immediately masks the corresponding inventory from the app view and disables dependent features such as automatic monitoring, local automation, directory scans and clipboard transfer.
+
+App-level consent is not an OS permission grant. Each native adapter must separately use the host platform's documented permission and sandbox APIs and report granted, denied, restricted, or unavailable states without requesting elevation. Android runtime permissions, iOS privacy entitlements, macOS TCC prompts, Windows account/UAC boundaries, and Linux file/device permissions are platform-owned. A generic toggle must never claim to grant these OS permissions.
+
+The following actions remain hard-disabled regardless of user preference: process termination, service start/stop/enable/disable, startup entry creation/edit/removal, firewall mutation, privilege escalation, and remote telemetry upload. Windows service state is obtained only through read-only Service Control Manager queries; startup entries are inventory-only.

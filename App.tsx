@@ -191,6 +191,61 @@ function readSnapshot(): Snapshot {
   }
 }
 
+
+type PermissionId = "system_metrics" | "process_inventory" | "cpu_core_inventory" | "disk_inventory" | "network_inventory" | "network_connection_inventory" | "temperature_sensors" | "battery_inventory" | "gpu_inventory" | "service_inventory" | "startup_inventory" | "directory_analysis" | "local_history" | "automatic_monitoring" | "automation_rules" | "clipboard_export";
+type PermissionMap = Record<PermissionId, boolean>;
+const PERMISSION_DEFINITIONS: { id: PermissionId; label: string; description: string }[] = [
+  { id: "system_metrics", label: "System metrics", description: "CPU, memory, hostname and uptime" },
+  { id: "process_inventory", label: "Process inventory", description: "Read-only process names, IDs and resource use" },
+  { id: "cpu_core_inventory", label: "CPU core details", description: "Per-core load and frequency" },
+  { id: "disk_inventory", label: "Storage inventory", description: "Mounted volumes and capacity" },
+  { id: "network_inventory", label: "Network interface details", description: "Interface names and cumulative byte counters" },
+  { id: "network_connection_inventory", label: "Network connections", description: "Read-only TCP/UDP endpoint metadata" },
+  { id: "temperature_sensors", label: "Temperature sensors", description: "OS-exposed thermal sensor readings" },
+  { id: "battery_inventory", label: "Battery details", description: "Battery capacity and status" },
+  { id: "gpu_inventory", label: "GPU inventory", description: "GPU identity and exposed VRAM metadata" },
+  { id: "service_inventory", label: "Service inventory", description: "Read-only service metadata and state" },
+  { id: "startup_inventory", label: "Startup inventory", description: "Read-only startup entry metadata" },
+  { id: "directory_analysis", label: "Directory analysis", description: "User-selected bounded directory scan" },
+  { id: "local_history", label: "Local history", description: "Persist resource samples on this device" },
+  { id: "automatic_monitoring", label: "Automatic monitoring", description: "Periodic foreground refreshes" },
+  { id: "automation_rules", label: "Local automation rules", description: "Evaluate local resource thresholds" },
+  { id: "clipboard_export", label: "Clipboard export/import", description: "Explicit user-triggered settings/history transfer" }
+];
+const DEFAULT_PERMISSIONS: PermissionMap = {
+  system_metrics: false,
+  process_inventory: false,
+  cpu_core_inventory: false,
+  disk_inventory: false,
+  network_inventory: false,
+  network_connection_inventory: false,
+  temperature_sensors: false,
+  battery_inventory: false,
+  gpu_inventory: false,
+  service_inventory: false,
+  startup_inventory: false,
+  directory_analysis: false,
+  local_history: false,
+  automatic_monitoring: false,
+  automation_rules: false,
+  clipboard_export: false
+};
+function applyPermissionPreferences(value: Snapshot, permissions: PermissionMap): Snapshot {
+  const next = { ...value };
+  if (!permissions.system_metrics) { next.hostname = "permission not granted"; next.uptime_seconds = 0; next.cpu_percent = 0; next.memory_total_bytes = 0; next.memory_used_bytes = 0; next.storage_total_bytes = 0; next.storage_used_bytes = 0; }
+  if (!permissions.process_inventory) next.processes = [];
+  if (!permissions.cpu_core_inventory) next.cpu_cores = [];
+  if (!permissions.disk_inventory) next.disks = [];
+  if (!permissions.network_inventory) next.network_interfaces = [];
+  if (!permissions.network_connection_inventory) next.network_connections = [];
+  if (!permissions.temperature_sensors) next.temperature_sensors = [];
+  if (!permissions.battery_inventory) next.batteries = [];
+  if (!permissions.gpu_inventory) next.gpu_devices = [];
+  if (!permissions.service_inventory) next.services = [];
+  if (!permissions.startup_inventory) next.startup_entries = [];
+  return next;
+}
+
 function bytes(value: number): string {
   if (!value) return "—";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -264,7 +319,8 @@ function HistoryBar(props: { label: string; value: number }) {
 }
 
 function App() {
-  const initialSnapshot = readSnapshot();
+  const permissions = signal<PermissionMap>({ ...DEFAULT_PERMISSIONS });
+  const initialSnapshot = applyPermissionPreferences(readSnapshot(), permissions());
   const snapshot = signal(initialSnapshot);
   const history = signal([toResourceSample(initialSnapshot)]);
   const historyReady = signal(false);
@@ -280,6 +336,7 @@ function App() {
   const uiLanguage = signal<LanguageCode>("en");
   activeLanguage = uiLanguage();
   const page = signal("Overview");
+  Storage.getItem("systempilot.permissions.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const next = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed[definition.id] === "boolean") next[definition.id] = parsed[definition.id] as boolean; permissions.set(next); const current = applyPermissionPreferences(readSnapshot(), next); snapshot.set(current); if (next.local_history) history.set([toResourceSample(current)]); } catch { permissions.set({ ...DEFAULT_PERMISSIONS }); } }).catch(() => {});
   Storage.getItem("systempilot.resource-history.v1").then((stored) => {
     try {
       const parsed = stored ? JSON.parse(stored) as ResourceSample[] : [];
@@ -326,18 +383,21 @@ function App() {
     if (fingerprint && fingerprint !== lastAutomationFingerprint()) recordAudit("Automation alert: " + fingerprint);
     lastAutomationFingerprint.set(fingerprint);
   };
-  const setAutomation = (enabled: boolean) => { automationEnabled.set(enabled); Storage.setItem("systempilot.automation.enabled.v1", String(enabled)).catch(() => {}); lastAutomationFingerprint.set(""); automationStatus.set(enabled ? "Rules enabled; evaluated on each refresh." : "Local threshold rules are off."); recordAudit("Automation rules " + (enabled ? "enabled" : "disabled")); if (enabled) evaluateAutomation(snapshot()); };
+  const setAutomation = (enabled: boolean) => { if (enabled && !permissions().automation_rules) { automationStatus.set("Grant Local automation rules permission in Settings first."); return; } automationEnabled.set(enabled); Storage.setItem("systempilot.automation.enabled.v1", String(enabled)).catch(() => {}); lastAutomationFingerprint.set(""); automationStatus.set(enabled ? "Rules enabled; evaluated on each refresh." : "Local threshold rules are off."); recordAudit("Automation rules " + (enabled ? "enabled" : "disabled")); if (enabled) evaluateAutomation(snapshot()); };
   const scanDirectory = () => {
+    if (!permissions().directory_analysis) { directoryStatus.set("Grant Directory analysis permission in Settings first."); return; }
     const path = directoryPath().trim();
     if (!path) { directoryStatus.set("Enter an absolute directory path first."); return; }
     try { const result = JSON.parse(SystemInfo.directoryUsage(path)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
     catch { directoryReport.set(null); directoryStatus.set("Directory scan failed; check the path and permissions."); }
   };
+  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "local_history" && !enabled) { history.set([]); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); };
   const refresh = () => {
-    const next = readSnapshot();
+    const next = applyPermissionPreferences(readSnapshot(), permissions());
     evaluateAutomation(next);
     snapshot.set(next);
     if (historyReady()) {
+      if (!permissions().local_history) return;
       const updated = [...history(), toResourceSample(next)].slice(-30);
       history.set(updated);
       Storage.setItem("systempilot.resource-history.v1", JSON.stringify(updated)).then(() => {
@@ -352,14 +412,17 @@ function App() {
     catch { exportStatus.set("Clipboard access denied or unavailable"); }
   };
   const exportSettings = async () => {
-    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), automation_enabled: automationEnabled(), ui_language: uiLanguage() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
+    if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
+    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), automation_enabled: automationEnabled(), ui_language: uiLanguage(), permissions: permissions() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
     catch { exportStatus.set("Clipboard access denied or unavailable"); }
   };
   const importSettings = async () => {
+    if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
     try {
       const raw = await Clipboard.readText();
-      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; ui_language?: string };
+      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; ui_language?: string; permissions?: Record<string, unknown> };
       if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds)) || (parsed.ui_language !== undefined && !LANGUAGE_CODES.includes(parsed.ui_language as LanguageCode)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
+      if (parsed.permissions && typeof parsed.permissions === "object") { const imported = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed.permissions[definition.id] === "boolean") imported[definition.id] = parsed.permissions[definition.id] as boolean; permissions.set(imported); Storage.setItem("systempilot.permissions.v1", JSON.stringify(imported)).catch(() => {}); }
       setAutoRefresh(Number(parsed.auto_refresh_seconds));
       if (typeof parsed.automation_enabled === "boolean") setAutomation(parsed.automation_enabled);
       if (parsed.ui_language) { activeLanguage = parsed.ui_language as LanguageCode; uiLanguage.set(activeLanguage); Storage.setItem("systempilot.ui-language.v1", activeLanguage).catch(() => {}); }
@@ -379,9 +442,10 @@ function App() {
   const autoRefreshSeconds = signal(0);
   const setAutoRefresh = (seconds: number) => {
     const safeSeconds = [0, 5, 15, 30].includes(seconds) ? seconds : 0;
-    autoRefreshSeconds.set(safeSeconds);
-    Storage.setItem("systempilot.auto-refresh-seconds.v1", String(safeSeconds)).catch(() => {});
-    recordAudit("Automatic monitoring interval set to " + safeSeconds + " seconds");
+    const allowed = safeSeconds === 0 || permissions().automatic_monitoring;
+    autoRefreshSeconds.set(allowed ? safeSeconds : 0);
+    Storage.setItem("systempilot.auto-refresh-seconds.v1", String(allowed ? safeSeconds : 0)).catch(() => {});
+    recordAudit("Automatic monitoring interval set to " + (allowed ? safeSeconds : 0) + " seconds");
   };
   effect(() => {
     const seconds = autoRefreshSeconds();
@@ -392,7 +456,7 @@ function App() {
   });
   Storage.getItem("systempilot.auto-refresh-seconds.v1").then((stored) => {
     const saved = Number(stored);
-    if ([5, 15, 30].includes(saved)) setAutoRefresh(saved);
+    if ([5, 15, 30].includes(saved) && permissions().automatic_monitoring) setAutoRefresh(saved);
   }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const pageLabel = (name: string) => String(localizedValue(name));

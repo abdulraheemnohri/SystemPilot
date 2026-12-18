@@ -97,3 +97,10 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 - **Security:** local app-event audit history (up to 100 events), not an OS-wide security audit log.
 - **Keyboard:** refresh and page-navigation shortcuts via NSH keymap; shortcuts do not fire while text fields are being edited.
 - **Languages:** English is the default. Offline interface language choices include Urdu, Arabic, Spanish and French. A built-in translation dictionary localizes shared UI labels and messages; untranslated text falls back to English. The preference is stored locally and included in settings backup.
+
+
+## User-controlled permissions
+
+All 16 optional app capabilities start denied on a fresh installation. The Settings page provides individual grant/revoke controls and stores the permission profile locally; settings backup can include this profile when clipboard access is enabled by the user. These controls are app-level consent preferences, not substitutes for OS permissions. Native platform adapters must still obey Android/iOS sandbox and runtime permissions, macOS privacy controls, Windows account/UAC boundaries and Linux file/device permissions. The current UI masks denied inventories; native collection-boundary enforcement and per-OS permission request/status adapters remain explicit roadmap work.
+
+The following operations are not grantable: process termination; service start, stop, enable or disable; startup modification; firewall mutation; automatic elevation; or remote telemetry upload. Windows service-state inventory uses read-only Service Control Manager queries. No startup registry values are changed.
