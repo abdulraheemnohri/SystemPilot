@@ -1,6 +1,5 @@
-import { mount, signal, Text as NativeText, View, Scroll, Each, effect, cleanup, lifecycle, Clipboard, keymap } from "nsh";
+import { mount, signal, Text as NativeText, View, Scroll, effect, cleanup, lifecycle, Clipboard, keymap, Storage } from "nsh";
 import { Window } from "nsh/desktop";
-import { Storage } from "nsh/storage";
 import { Button as BaseButton, Input } from "nsh/base";
 import { SystemInfo } from "systempilot-native";
 
@@ -39,7 +38,7 @@ const TRANSLATIONS: Record<Exclude<LanguageCode, "en">, Record<string, string>> 
     "CPU cores": "أنوية المعالج", "GPU devices · best effort": "أجهزة GPU · حسب التوفر", "Battery status": "حالة البطارية", "Temperature sensors": "مستشعرات الحرارة",
     "Mounted volumes": "وحدات التخزين المركّبة", "Directory usage analyzer · bounded scan": "محلل استخدام المجلدات · فحص محدود", "Analyze directory": "تحليل المجلد",
     "Resource sample history": "سجل عينات الموارد", "Samples": "العينات", "Window": "الفترة", "30 max": "30 كحد أقصى", "Resource trends · last 12 samples": "اتجاه الموارد · آخر 12 عينة",
-    "Memory": "الذاكرة", "Storage": "التخزين", "Record sample": "تسجيل عينة", "Clear history": "مسح السجل", "Export JSON": "تصدير JSON",
+    "Memory": "الذاكرة", "Record sample": "تسجيل عينة", "Clear history": "مسح السجل", "Export JSON": "تصدير JSON",
     "Network interfaces": "واجهات الشبكة", "↓ Received": "↓ مستلم", "↑ Transmitted": "↑ مرسل", "Socket inventory · read only": "قائمة المقابس · للقراءة فقط",
     "Installed service units · read only": "وحدات الخدمة المثبتة · للقراءة فقط", "Startup application entries": "تطبيقات بدء التشغيل",
     "Local resource rules": "قواعد الموارد المحلية", "CPU utilization ≥ 80%": "استخدام المعالج ≥ 80%", "Memory utilization ≥ 85%": "استخدام الذاكرة ≥ 85%", "Storage utilization ≥ 90%": "استخدام التخزين ≥ 90%",
@@ -58,7 +57,7 @@ const TRANSLATIONS: Record<Exclude<LanguageCode, "en">, Record<string, string>> 
     "CPU cores": "Núcleos de CPU", "GPU devices · best effort": "Dispositivos GPU · según disponibilidad", "Battery status": "Estado de batería", "Temperature sensors": "Sensores de temperatura",
     "Mounted volumes": "Volúmenes montados", "Directory usage analyzer · bounded scan": "Analizador de directorios · análisis limitado", "Analyze directory": "Analizar directorio",
     "Resource sample history": "Historial de recursos", "Samples": "Muestras", "Window": "Periodo", "30 max": "Máximo 30", "Resource trends · last 12 samples": "Tendencias · últimas 12 muestras",
-    "Memory": "Memoria", "Storage": "Almacenamiento", "Record sample": "Registrar muestra", "Clear history": "Borrar historial", "Export JSON": "Exportar JSON",
+    "Memory": "Memoria", "Record sample": "Registrar muestra", "Clear history": "Borrar historial", "Export JSON": "Exportar JSON",
     "Network interfaces": "Interfaces de red", "↓ Received": "↓ Recibido", "↑ Transmitted": "↑ Enviado", "Socket inventory · read only": "Conexiones · solo lectura",
     "Installed service units · read only": "Servicios instalados · solo lectura", "Startup application entries": "Aplicaciones de inicio",
     "Local resource rules": "Reglas de recursos locales", "CPU utilization ≥ 80%": "Uso de CPU ≥ 80%", "Memory utilization ≥ 85%": "Uso de memoria ≥ 85%", "Storage utilization ≥ 90%": "Uso de almacenamiento ≥ 90%",
@@ -77,7 +76,7 @@ const TRANSLATIONS: Record<Exclude<LanguageCode, "en">, Record<string, string>> 
     "CPU cores": "Cœurs CPU", "GPU devices · best effort": "Périphériques GPU · selon disponibilité", "Battery status": "État de la batterie", "Temperature sensors": "Capteurs de température",
     "Mounted volumes": "Volumes montés", "Directory usage analyzer · bounded scan": "Analyseur de dossiers · analyse limitée", "Analyze directory": "Analyser le dossier",
     "Resource sample history": "Historique des ressources", "Samples": "Échantillons", "Window": "Période", "30 max": "30 maximum", "Resource trends · last 12 samples": "Tendances · 12 derniers échantillons",
-    "Memory": "Mémoire", "Storage": "Stockage", "Record sample": "Enregistrer un échantillon", "Clear history": "Effacer l’historique", "Export JSON": "Exporter JSON",
+    "Memory": "Mémoire", "Record sample": "Enregistrer un échantillon", "Clear history": "Effacer l’historique", "Export JSON": "Exporter JSON",
     "Network interfaces": "Interfaces réseau", "↓ Received": "↓ Reçu", "↑ Transmitted": "↑ Envoyé", "Socket inventory · read only": "Connexions · lecture seule",
     "Installed service units · read only": "Services installés · lecture seule", "Startup application entries": "Applications au démarrage",
     "Local resource rules": "Règles locales des ressources", "CPU utilization ≥ 80%": "Utilisation CPU ≥ 80%", "Memory utilization ≥ 85%": "Utilisation mémoire ≥ 85%", "Storage utilization ≥ 90%": "Utilisation stockage ≥ 90%",
@@ -272,7 +271,7 @@ function MetricCard(props: { title: string; value: string; detail: string; amoun
       <Text class="text-sm text-muted-foreground">{props.title}</Text>
       <Text class="text-2xl font-semibold text-foreground">{props.value}</Text>
       <View class="h-2 overflow-hidden rounded-full bg-muted">
-        <View class="h-2 rounded-full bg-primary" style={{ width: props.amount + "%" }} />
+        <View class="h-2 rounded-full bg-primary" style={{ width: `${props.amount}%` as `${number}%` }} />
       </View>
       <Text class="text-xs text-muted-foreground">{props.detail}</Text>
     </View>
@@ -312,7 +311,7 @@ function HistoryBar(props: { label: string; value: number }) {
         <Text class="text-xs font-semibold text-foreground">{props.value.toFixed(1)}%</Text>
       </View>
       <View class="h-2 overflow-hidden rounded-full bg-muted">
-        <View class="h-2 rounded-full bg-primary" style={{ width: props.value + "%" }} />
+        <View class="h-2 rounded-full bg-primary" style={{ width: `${props.value}%` as `${number}%` }} />
       </View>
     </View>
   );
