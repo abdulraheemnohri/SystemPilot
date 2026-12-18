@@ -271,14 +271,16 @@ fn windows_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Va
             let mut name: Option<String> = None;
             let mut state = String::from("State unavailable");
             for line in text.lines() {
-                let line = line.trim();
-                if let Some(value) = line.strip_prefix("SERVICE_NAME:") {
-                    if let Some(previous) = name.replace(value.trim().to_owned()) {
-                        services.push(json!({"name": previous, "source": "Windows Service Control Manager", "state": state}));
+                let Some((key, value)) = line.split_once(':') else { continue; };
+                match key.trim() {
+                    "SERVICE_NAME" => {
+                        if let Some(previous) = name.replace(value.trim().to_owned()) {
+                            services.push(json!({"name": previous, "source": "Windows Service Control Manager", "state": state}));
+                        }
+                        state = String::from("State unavailable");
                     }
-                    state = String::from("State unavailable");
-                } else if let Some(value) = line.strip_prefix("STATE:") {
-                    state = value.trim().to_owned();
+                    "STATE" => state = value.trim().to_owned(),
+                    _ => {}
                 }
             }
             if let Some(last) = name {

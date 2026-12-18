@@ -29,8 +29,6 @@
 - [x] Process inventory search by name/PID and CPU, memory or name sorting
 - [ ] Safe process termination with confirmation and audit trail (intentionally excluded from the read-only MVP)
 - [x] Linux read-only systemd unit-file inventory (runtime state is not inferred)
-- [x] Windows read-only Service Control Manager inventory and Run-key startup entries
-- [x] macOS read-only launchctl loaded-job and LaunchAgent/LaunchDaemon inventory
 - [ ] Service control (intentionally excluded from the read-only MVP)
 - [x] Linux user/system XDG autostart entry inventory
 - [ ] File explorer and disk analyzer
