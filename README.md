@@ -15,7 +15,8 @@
 - Web/WASM fallback explicitly reports host telemetry as unavailable.
 - Unit tests for the native snapshot and NSH headless UI tests.
 - No telemetry upload, automatic elevation or destructive controls.
-- Resource history persists locally across launches; sampling remains manual with no background polling.
+- Opt-in automatic monitoring at 5, 15 or 30 second intervals, with a one-tap off switch and locally persisted preference.
+- Resource history persists locally across launches; automatic refreshes add bounded samples. OS background execution may pause timers.
 
 ## Supported NSH targets
 

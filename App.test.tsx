@@ -48,3 +48,18 @@ test("process inventory provides search and sorting controls", async () => {
   expect(app.texts()).toContain("Sort: Memory");
   expect(app.texts()).toContain("Sort: Name");
 });
+
+
+test("settings exposes opt-in automatic refresh intervals", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  expect(app.texts()).toContain("Automatic monitoring");
+  expect(app.texts()).toContain("Automatic refresh is off");
+  expect(app.texts()).toContain("5 seconds");
+  expect(app.texts()).toContain("15 seconds");
+  expect(app.texts()).toContain("30 seconds");
+  await app.press("5 seconds");
+  expect(app.texts()).toContain("Refreshing every 5 seconds");
+  await app.press("Off");
+  expect(app.texts()).toContain("Automatic refresh is off");
+});

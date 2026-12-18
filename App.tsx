@@ -196,6 +196,24 @@ function App() {
       });
     }
   };
+  const autoRefreshSeconds = signal(0);
+  let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  const setAutoRefresh = (seconds: number) => {
+    if (autoRefreshTimer !== null) {
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = null;
+    }
+    const safeSeconds = [0, 5, 15, 30].includes(seconds) ? seconds : 0;
+    autoRefreshSeconds.set(safeSeconds);
+    if (safeSeconds > 0) {
+      autoRefreshTimer = setInterval(() => refresh(), safeSeconds * 1000);
+    }
+    Storage.setItem("systempilot.auto-refresh-seconds.v1", String(safeSeconds)).catch(() => {});
+  };
+  Storage.getItem("systempilot.auto-refresh-seconds.v1").then((stored) => {
+    const saved = Number(stored);
+    if ([5, 15, 30].includes(saved)) setAutoRefresh(saved);
+  }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
   const disk = () => percent(snapshot().storage_used_bytes, snapshot().storage_total_bytes);
@@ -406,6 +424,34 @@ function App() {
                 )}</Each>
                 {snapshot().network_interfaces.length === 0 ? <Text class="text-sm text-muted-foreground">Network interface counters are unavailable on this target.</Text> : null}
               </View>
+            ) : page() === "Settings" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
+                <View style={{ gap: 4 }}>
+                  <Text class="font-semibold text-foreground">Automatic monitoring</Text>
+                  <Text class="text-xs text-muted-foreground">Choose how often SystemPilot reads a fresh native snapshot. Every automatic refresh also records a local resource-history sample.</Text>
+                </View>
+                <View class="rounded-xl bg-muted p-3" style={{ gap: 4 }}>
+                  <Text class="text-sm font-semibold text-foreground">{autoRefreshSeconds() === 0 ? "Automatic refresh is off" : "Refreshing every " + autoRefreshSeconds() + " seconds"}</Text>
+                  <Text class="text-xs text-muted-foreground">Opt-in · local-only · no telemetry upload. Operating systems may pause timers while the app is in the background.</Text>
+                </View>
+                <View class="flex-row flex-wrap gap-2">
+                  <BaseButton onPress={() => setAutoRefresh(0)} class={autoRefreshSeconds() === 0 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>
+                    <Text class={autoRefreshSeconds() === 0 ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>Off</Text>
+                  </BaseButton>
+                  <BaseButton onPress={() => setAutoRefresh(5)} class={autoRefreshSeconds() === 5 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>
+                    <Text class={autoRefreshSeconds() === 5 ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>5 seconds</Text>
+                  </BaseButton>
+                  <BaseButton onPress={() => setAutoRefresh(15)} class={autoRefreshSeconds() === 15 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>
+                    <Text class={autoRefreshSeconds() === 15 ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>15 seconds</Text>
+                  </BaseButton>
+                  <BaseButton onPress={() => setAutoRefresh(30)} class={autoRefreshSeconds() === 30 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>
+                    <Text class={autoRefreshSeconds() === 30 ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>30 seconds</Text>
+                  </BaseButton>
+                </View>
+                <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
+                  <Text class="font-semibold text-primary-foreground">Refresh now</Text>
+                </BaseButton>
+              </View>
             ) : (
               <View class="rounded-2xl border border-border bg-card p-5" style={{ gap: 8 }}>
                 <Text class="text-lg font-semibold text-foreground">{page()}</Text>
@@ -413,7 +459,7 @@ function App() {
                 <Text class="text-xs text-muted-foreground">No mock data · No background telemetry upload · No automatic elevation</Text>
               </View>
             )}
-            <Text class="text-xs text-muted-foreground">SYSTEMPILOT · LOCAL-FIRST · READ-ONLY · Session samples</Text>
+            <Text class="text-xs text-muted-foreground">SYSTEMPILOT · LOCAL-FIRST · READ-ONLY · {autoRefreshSeconds() === 0 ? "Manual monitoring" : "Auto refresh · " + autoRefreshSeconds() + "s"}</Text>
           </Scroll>
         </View>
       </View>
