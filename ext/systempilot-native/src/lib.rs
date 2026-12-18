@@ -344,7 +344,7 @@ $items | Select-Object @{n='name';e={$_.Name}}, @{n='vendor';e={$_.Manufacturer}
   @{n='class';e={$_.PNPClass}} | ConvertTo-Json -Compress
 "#;
     let output = match Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output() {
             Ok(output) if output.status.success() => output,
             _ => return Vec::new(),
@@ -544,7 +544,7 @@ fn parse_macos_battery_output(raw: &str) -> Vec<serde_json::Value> {
         let percent_text = line.split('%').next()?.rsplit(|c: char| !c.is_ascii_digit()).next()?;
         let capacity = percent_text.parse::<u8>().ok().filter(|v| *v <= 100)?;
         let lower = line.to_ascii_lowercase();
-        let status = if lower.contains("charging") { "Charging" } else if lower.contains("discharging") { "Discharging" } else if lower.contains("charged") { "Fully charged" } else { "Unknown" };
+        let status = if lower.contains("discharging") { "Discharging" } else if lower.contains("charging") { "Charging" } else if lower.contains("charged") { "Fully charged" } else { "Unknown" };
         let name = line.split_whitespace().next().unwrap_or("Internal battery");
         Some(json!({"name":name,"capacity_percent":capacity,"status":status}))
     }).collect()

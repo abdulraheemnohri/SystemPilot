@@ -19,6 +19,7 @@
 - [x] Linux GPU identity/VRAM, best-effort NPU/TPU/DSP/FPGA accelerator identification, battery and TCP/UDP endpoint inventory
 - [x] Windows read-only Win32_Battery and Win32_VideoController inventory, independently gated at query construction by battery/GPU grants
 - [x] macOS read-only pmset battery state and System Profiler display adapter inventory, independently gated by battery/GPU grants
+- [x] Regression coverage for Windows command argument ownership and macOS discharging-state parsing
 - [x] Separate accelerator hardware detection from unverified runtime and unavailable utilization status
 - [x] Bounded directory usage analysis with symlink skipping and traversal limits
 - [ ] OS-managed background sampling service, subject to platform lifecycle rules

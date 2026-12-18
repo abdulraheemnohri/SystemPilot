@@ -117,3 +117,6 @@ The current iOS Rust cross-check compiles the platform-neutral fallback adapter 
 
 
 Windows hardware query construction includes only the WMI classes authorized by the corresponding app grant. If battery inventory is denied, the PowerShell script contains no Win32_Battery query; if GPU inventory is denied, it contains no Win32_VideoController query. This is enforced before process launch and covered by unit tests. The script is static apart from selecting these fixed query fragments; no user-supplied path or command is interpolated.
+
+
+Regression fixes: the Windows PowerShell command now borrows the generated script when building process arguments. macOS battery parsing checks `discharging` before the overlapping `charging` substring, preventing a discharging battery from being mislabeled as charging.
