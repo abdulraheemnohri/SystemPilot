@@ -23,7 +23,8 @@
 - [ ] Persistent sampling service and historical resource charts
 
 ## Milestone 2 — System management
-- [ ] Process detail and safe termination with confirmation
+- [x] Read-only process detail inspection
+- [ ] Safe process termination with confirmation and audit trail
 - [ ] Service inventory and service control with OS permissions
 - [ ] Startup application inventory
 - [ ] File explorer and disk analyzer
