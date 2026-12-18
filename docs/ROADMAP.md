@@ -36,7 +36,8 @@
 - [x] Add macOS Apple Neural Engine integrated-capability inference from Apple M-series chip identity, clearly separated from device enumeration and runtime validation
 - [x] Add best-effort read-only Windows PnP/CIM accelerator discovery with explicit runtime-not-checked status
 - [x] Add cross-platform unit coverage for Windows accelerator family classification and unknown-device rejection
-- [ ] File explorer and richer disk analysis (read-only)
+- [x] Read-only direct-child file explorer with native permission enforcement, symlink skipping and 200-entry cap
+- [ ] Richer disk analysis (read-only)
 
 ## Milestone 3 — Automation and extensibility
 - [x] English-only interface; translation and language-selection layers removed

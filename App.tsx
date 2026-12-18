@@ -25,6 +25,8 @@ type ConnectionRow = { protocol: string; local_address: string; remote_address: 
 type ServiceRow = { name: string; source: string; state: string };
 type StartupRow = { name: string; source: string; enabled: boolean };
 type DirectoryReport = { supported: boolean; path: string; total_bytes: number; file_count: number; directory_count: number; truncated: boolean; error?: string };
+type FileEntry = { name: string; path: string; kind: "directory" | "file" | "other"; size_bytes: number | null };
+type FileListing = { supported: boolean; path: string; parent_path: string | null; entries: FileEntry[]; truncated: boolean; error?: string };
 
 type ResourceSample = {
   time: string;
@@ -267,6 +269,8 @@ function App() {
   const directoryPath = signal("");
   const directoryReport = signal<DirectoryReport | null>(null);
   const directoryStatus = signal("Choose a directory path and run a bounded scan.");
+  const fileListing = signal<FileListing | null>(null);
+  const fileExplorerStatus = signal("Enter a directory path and select Open directory.");
   const automationEnabled = signal(false);
   const automationStatus = signal("Local threshold rules are off.");
   const lastAutomationFingerprint = signal("");
@@ -328,7 +332,22 @@ function App() {
     try { const result = JSON.parse(SystemInfo.directoryUsage(path, permissions().directory_analysis)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
     catch { directoryReport.set(null); directoryStatus.set("Directory scan failed; check the path and permissions."); }
   };
-  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "process_inventory" && !enabled) selectedPid.set(null); if (id === "directory_analysis" && !enabled) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); } if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); if (id === "clipboard_export" && !enabled) exportStatus.set("Clipboard access permission revoked."); };
+  const openDirectory = (path?: string) => {
+    if (!permissions().directory_analysis) { fileListing.set(null); fileExplorerStatus.set("Grant Directory analysis permission in Settings first."); return; }
+    const requested = (path ?? directoryPath()).trim();
+    if (!requested) { fileExplorerStatus.set("Enter an absolute directory path first."); return; }
+    try {
+      const result = JSON.parse(SystemInfo.directoryEntries(requested, permissions().directory_analysis)) as FileListing;
+      fileListing.set(result);
+      if (result.supported && !result.error) directoryPath.set(result.path);
+      fileExplorerStatus.set(result.error || (!result.supported ? "File listing is not supported on this target." : result.truncated ? "Showing the first 200 entries. Narrow the directory to see more." : result.entries.length + " entries loaded."));
+      recordAudit("File explorer opened: " + requested + (result.error ? " (error)" : ""));
+    } catch {
+      fileListing.set(null);
+      fileExplorerStatus.set("Directory listing failed; check the path and permissions.");
+    }
+  };
+  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "process_inventory" && !enabled) selectedPid.set(null); if (id === "directory_analysis" && !enabled) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); if (id === "clipboard_export" && !enabled) exportStatus.set("Clipboard access permission revoked."); };
   const refresh = () => {
     const next = applyPermissionPreferences(readSnapshot(permissions()), permissions());
     evaluateAutomation(next);
@@ -398,9 +417,9 @@ function App() {
     if ([5, 15, 30].includes(saved) && permissions().automatic_monitoring) setAutoRefresh(saved);
     else if ([5, 15, 30].includes(saved)) Storage.setItem("systempilot.auto-refresh-seconds.v1", "0").catch(() => {});
   }).catch(() => {});
-  const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
+  const pages = ["Overview", "Processes", "Hardware", "Storage", "Files", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const pageLabel = (name: string) => name;
-  const disposeShortcuts = keymap.bind({ "mod+r": () => refresh(), "mod+1": () => page.set("Overview"), "mod+2": () => page.set("Processes"), "mod+3": () => page.set("Hardware"), "mod+4": () => page.set("Storage"), "mod+5": () => page.set("Network"), "mod+6": () => page.set("History"), "mod+7": () => page.set("Services"), "mod+8": () => page.set("Automation"), "mod+9": () => page.set("Security"), "mod+0": () => page.set("Settings") }, { when: "notEditing" });
+  const disposeShortcuts = keymap.bind({ "mod+r": () => refresh(), "mod+1": () => page.set("Overview"), "mod+2": () => page.set("Processes"), "mod+3": () => page.set("Hardware"), "mod+4": () => page.set("Storage"), "mod+5": () => page.set("Files"), "mod+6": () => page.set("Network"), "mod+7": () => page.set("History"), "mod+8": () => page.set("Services"), "mod+9": () => page.set("Automation"), "mod+0": () => page.set("Settings") }, { when: "notEditing" });
   cleanup(() => disposeShortcuts());
   const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
   const disk = () => percent(snapshot().storage_used_bytes, snapshot().storage_total_bytes);
@@ -699,6 +718,41 @@ function App() {
                   </BaseButton>
                   <BaseButton onPress={exportHistory} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Export JSON</Text></BaseButton>
                   <Text class="text-xs text-muted-foreground">{exportStatus()}</Text>
+                </View>
+              </View>
+            ) : page() === "Files" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
+                <View style={{ gap: 5 }}>
+                  <Text class="font-semibold text-foreground">Read-only file explorer</Text>
+                  <Text class="text-xs text-muted-foreground">Browse direct children of a directory you are authorized to access. Symlinks are skipped, each listing is limited to 200 entries, and file contents are never opened. Browser/WASM builds report unsupported.</Text>
+                </View>
+                <Input value={directoryPath()} onChange={({ value }) => directoryPath.set(value)} placeholder="/home/username/Documents or C:\Users\name" accessibilityLabel="Absolute directory path" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
+                <View class="flex-row flex-wrap gap-2">
+                  <BaseButton onPress={() => openDirectory()} class="rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Open directory</Text></BaseButton>
+                  {fileListing()?.parent_path ? <BaseButton onPress={() => openDirectory(fileListing()!.parent_path!)} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Up one level</Text></BaseButton> : null}
+                  <BaseButton onPress={() => { fileListing.set(null); fileExplorerStatus.set("Listing cleared."); }} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Clear</Text></BaseButton>
+                </View>
+                <Text class="text-xs text-muted-foreground">{fileExplorerStatus()}</Text>
+                {fileListing() ? (
+                  <View class="rounded-xl border border-border p-3" style={{ gap: 8 }}>
+                    <Text class="text-xs font-semibold text-muted-foreground">CURRENT DIRECTORY</Text>
+                    <Text class="text-sm text-foreground">{fileListing()!.path}</Text>
+                    <Text class="text-xs text-muted-foreground">{fileListing()!.entries.length} entries · {fileListing()!.truncated ? "listing capped" : "complete direct-child listing"}</Text>
+                    <Each of={fileListing()!.entries}>{(entry) => (
+                      <View class="flex-row items-center justify-between border-b border-border py-2" style={{ gap: 8 }}>
+                        <View class="flex-1" style={{ gap: 3 }}>
+                          <Text class="text-sm font-semibold text-foreground">{entry().kind === "directory" ? "▰ " : entry().kind === "file" ? "▤ " : "◇ "}{entry().name}</Text>
+                          <Text class="text-xs text-muted-foreground">{entry().kind === "directory" ? "Directory" : entry().kind === "file" ? "File · " + bytes(entry().size_bytes ?? 0) : "Other item"}</Text>
+                        </View>
+                        {entry().kind === "directory" ? <BaseButton onPress={() => openDirectory(entry().path)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs font-semibold text-foreground">Open</Text></BaseButton> : null}
+                      </View>
+                    )}</Each>
+                    {fileListing()!.entries.length === 0 ? <Text class="text-sm text-muted-foreground">This directory is empty or contains no readable direct children.</Text> : null}
+                  </View>
+                ) : null}
+                <View class="rounded-xl bg-muted p-3" style={{ gap: 4 }}>
+                  <Text class="text-sm font-semibold text-foreground">Safety boundaries</Text>
+                  <Text class="text-xs text-muted-foreground">No file preview, content reads, edits, rename, copy, move, upload or delete operations. Native permission is checked before path resolution. Directory access still depends on the operating system and app sandbox.</Text>
                 </View>
               </View>
             ) : page() === "Network" ? (

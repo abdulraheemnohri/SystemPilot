@@ -133,3 +133,8 @@ Windows uses read-only WMI/CIM metadata for battery charge/state and display ada
 
 
 Windows hardware inventory runs only the WMI query permitted by the corresponding app-level grant. Denying battery access omits the battery query entirely; denying GPU access omits the display-adapter query entirely.
+
+
+## Read-only file explorer
+
+The Files page lists direct children of an explicitly entered directory path. Native listing requires the Directory analysis app grant, skips symlinks, caps each listing at 200 entries, and returns metadata only. It never opens file contents or mutates files. Browser/WASM reports unsupported. Android SAF and iOS security-scoped picker integrations remain pending; app consent does not bypass OS sandbox restrictions.

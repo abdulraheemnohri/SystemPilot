@@ -120,3 +120,12 @@ Windows hardware query construction includes only the WMI classes authorized by 
 
 
 Regression fixes: the Windows PowerShell command now borrows the generated script when building process arguments. macOS battery parsing checks `discharging` before the overlapping `charging` substring, preventing a discharging battery from being mislabeled as charging.
+
+
+## Read-only file explorer
+
+- The native `directory_entries(path, allowed)` entry point checks the app-level directory-analysis grant before canonicalizing or opening a path.
+- It lists direct children only, skips symbolic links, sorts directories before other entries, caps results at 200, and reports truncation explicitly.
+- It returns names, entry kinds and file sizes only. It does not read file contents or expose write, rename, copy, move or delete operations.
+- Browser/WASM returns an explicit unsupported result. Android Storage Access Framework and iOS security-scoped document URLs still require their platform bridges; typed native paths are not a substitute for those user-mediated pickers.
+- Directory access remains subject to OS permissions and application sandbox restrictions. App-level consent does not grant additional OS access.

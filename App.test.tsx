@@ -201,3 +201,13 @@ test("hardware inventory UI continues to expose GPU and battery data sections", 
   expect(app.texts().join("\\n")).toContain("GPU devices");
   expect(app.texts().join("\\n")).toContain("Battery status");
 });
+
+
+test("read-only file explorer is discoverable and states its safety boundaries", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Files");
+  expect(app.texts().join("\n")).toContain("Read-only file explorer");
+  expect(app.texts().join("\n")).toContain("Open directory");
+  expect(app.texts().join("\n")).toContain("No file preview, content reads, edits");
+  expect(app.texts().join("\n")).toContain("200 entries");
+});

@@ -23,6 +23,11 @@ impl SystemInfo {
     pub fn directory_usage(path: String, allowed: bool) -> String {
         directory_usage_with_permission(path, allowed)
     }
+
+    /// List direct children of a user-selected directory without reading file contents.
+    pub fn directory_entries(path: String, allowed: bool) -> String {
+        directory_entries_with_permission(path, allowed)
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -712,6 +717,79 @@ fn windows_services_and_startup(allow_services: bool, allow_startup: bool) -> (V
 }
 
 
+
+fn directory_entries_with_permission(path: String, allowed: bool) -> String {
+    if !allowed {
+        return serde_json::json!({
+            "supported": true, "path": path, "parent_path": null,
+            "entries": [], "truncated": false,
+            "error": "Permission denied: directory_analysis"
+        }).to_string();
+    }
+    directory_entries_json(path)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn directory_entries_json(raw_path: String) -> String {
+    use serde_json::json;
+    use std::{fs, path::PathBuf};
+    const MAX_CHILDREN: usize = 200;
+    let requested = raw_path.trim();
+    if requested.is_empty() {
+        return json!({"supported":true,"path":"","parent_path":null,"entries":[],"truncated":false,"error":"A directory path is required"}).to_string();
+    }
+    let root = match fs::canonicalize(requested) {
+        Ok(path) => path,
+        Err(error) => return json!({"supported":true,"path":requested,"parent_path":null,"entries":[],"truncated":false,"error":format!("Cannot open directory: {error}")}).to_string(),
+    };
+    if !root.is_dir() {
+        return json!({"supported":true,"path":root.to_string_lossy(),"parent_path":null,"entries":[],"truncated":false,"error":"The selected path is not a directory"}).to_string();
+    }
+    let mut entries = Vec::new();
+    let mut truncated = false;
+    let iterator = match fs::read_dir(&root) {
+        Ok(iterator) => iterator,
+        Err(error) => return json!({"supported":true,"path":root.to_string_lossy(),"parent_path":root.parent().map(|p|p.to_string_lossy().to_string()),"entries":[],"truncated":false,"error":format!("Cannot list directory: {error}")}).to_string(),
+    };
+    for item in iterator {
+        let entry = match item { Ok(entry) => entry, Err(_) => continue };
+        let path: PathBuf = entry.path();
+        let kind = match entry.file_type() { Ok(kind) => kind, Err(_) => continue };
+        if kind.is_symlink() { continue; }
+        let metadata = match fs::symlink_metadata(&path) { Ok(metadata) => metadata, Err(_) => continue };
+        let (kind_name, size) = if kind.is_dir() {
+            ("directory", None)
+        } else if kind.is_file() {
+            ("file", Some(metadata.len()))
+        } else {
+            ("other", None)
+        };
+        entries.push(json!({
+            "name": entry.file_name().to_string_lossy(),
+            "path": path.to_string_lossy(),
+            "kind": kind_name,
+            "size_bytes": size
+        }));
+        if entries.len() > MAX_CHILDREN {
+            entries.pop();
+            truncated = true;
+            break;
+        }
+    }
+    entries.sort_by(|a,b| {
+        let a_dir = a["kind"] == "directory";
+        let b_dir = b["kind"] == "directory";
+        b_dir.cmp(&a_dir).then_with(|| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()))
+    });
+    let parent = root.parent().filter(|p| *p != root).map(|p| p.to_string_lossy().to_string());
+    json!({"supported":true,"path":root.to_string_lossy(),"parent_path":parent,"entries":entries,"truncated":truncated,"max_children":MAX_CHILDREN,"follows_symlinks":false,"reads_file_contents":false}).to_string()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn directory_entries_json(path: String) -> String {
+    serde_json::json!({"supported":false,"path":path,"parent_path":null,"entries":[],"truncated":false,"error":"Native file listing is unavailable in browser/WASM mode"}).to_string()
+}
+
 fn directory_usage_with_permission(path: String, allowed: bool) -> String {
     if !allowed {
         return serde_json::json!({
@@ -900,6 +978,46 @@ mod directory_tests {
         assert_eq!(value["error"], "Permission denied: directory_analysis");
         assert_eq!(value["total_bytes"], 0);
         assert_eq!(value["file_count"], 0);
+    }
+
+
+    #[test]
+    fn file_listing_denies_before_resolving_the_requested_path() {
+        let value: serde_json::Value = serde_json::from_str(
+            &directory_entries_with_permission("/must/not/be/resolved".into(), false)
+        ).unwrap();
+        assert_eq!(value["error"], "Permission denied: directory_analysis");
+        assert_eq!(value["entries"].as_array().unwrap().len(), 0);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn file_listing_returns_direct_children_and_skips_symlinks() {
+        use std::{fs, path::PathBuf};
+        let root: PathBuf = std::env::temp_dir().join(format!("systempilot-listing-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("Folder")).unwrap();
+        fs::write(root.join("note.txt"), b"hello").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("note.txt"), root.join("linked-note")).unwrap();
+        let value: serde_json::Value = serde_json::from_str(
+            &directory_entries_with_permission(root.to_string_lossy().to_string(), true)
+        ).unwrap();
+        assert_eq!(value["supported"], true);
+        assert!(value["entries"].as_array().unwrap().iter().any(|entry| entry["name"] == "Folder" && entry["kind"] == "directory"));
+        assert!(value["entries"].as_array().unwrap().iter().any(|entry| entry["name"] == "note.txt" && entry["size_bytes"] == 5));
+        #[cfg(unix)]
+        assert!(!value["entries"].as_array().unwrap().iter().any(|entry| entry["name"] == "linked-note"));
+        assert_eq!(value["follows_symlinks"], false);
+        assert_eq!(value["reads_file_contents"], false);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    #[test]
+    fn file_listing_reports_unsupported_in_browser_mode() {
+        let value: serde_json::Value = serde_json::from_str(&directory_entries_json("/".into())).unwrap();
+        assert_eq!(value["supported"], false);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
