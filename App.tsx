@@ -596,7 +596,7 @@ function App() {
                       <Text class="text-xs text-muted-foreground">{core().usage_percent.toFixed(1)}% · {core().frequency_mhz} MHz</Text>
                     </View>
                     <View class="h-2 overflow-hidden rounded-full bg-muted">
-                      <View class="h-2 rounded-full bg-primary" style={{ width: core().usage_percent + "%" }} />
+                      <View class="h-2 rounded-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, core().usage_percent))}%` }} />
                     </View>
                   </View>
                 )}</Each>
@@ -605,7 +605,7 @@ function App() {
                 <Each of={snapshot().gpu_devices}>{(gpu) => (
                   <View class="border-b border-border py-2" style={{ gap: 4 }}>
                     <Text class="text-sm font-semibold text-foreground">{gpu().name}</Text>
-                    <Text class="text-xs text-muted-foreground">Vendor {gpu().vendor_id} · Device {gpu().device_id} · VRAM {gpu().vram_bytes == null ? "Unavailable" : bytes(gpu().vram_bytes)}</Text>
+                    <Text class="text-xs text-muted-foreground">Vendor {gpu().vendor_id} · Device {gpu().device_id} · VRAM {gpu().vram_bytes == null ? "Unavailable" : bytes(gpu().vram_bytes ?? 0)}</Text>
                   </View>
                 )}</Each>
                 {snapshot().gpu_devices.length === 0 ? <Text class="text-xs text-muted-foreground">GPU inventory is not exposed by this platform adapter. Utilization is not reported.</Text> : null}
@@ -621,7 +621,7 @@ function App() {
                 <Each of={snapshot().temperature_sensors}>{(sensor) => (
                   <View class="flex-row items-center justify-between border-b border-border py-2">
                     <Text class="text-sm text-foreground">{sensor().label}</Text>
-                    <Text class="text-sm text-muted-foreground">{sensor().temperature_celsius == null ? "Unavailable" : sensor().temperature_celsius.toFixed(1) + " °C"}</Text>
+                    <Text class="text-sm text-muted-foreground">{sensor().temperature_celsius == null ? "Unavailable" : (sensor().temperature_celsius ?? 0).toFixed(1) + " °C"}</Text>
                   </View>
                 )}</Each>
                 {snapshot().temperature_sensors.length === 0 ? <Text class="text-sm text-muted-foreground">No temperature sensors were exposed by the operating system.</Text> : null}
@@ -634,7 +634,7 @@ function App() {
                     <Text class="text-sm font-semibold text-foreground">{disk().name || disk().mount_point}</Text>
                     <Text class="text-xs text-muted-foreground">{disk().mount_point} · {disk().file_system || "Unknown filesystem"}</Text>
                     <View class="h-2 overflow-hidden rounded-full bg-muted">
-                      <View class="h-2 rounded-full bg-primary" style={{ width: percent(disk().used_bytes, disk().total_bytes) + "%" }} />
+                      <View class="h-2 rounded-full bg-primary" style={{ width: `${percent(disk().used_bytes, disk().total_bytes)}%` }} />
                     </View>
                     <Text class="text-xs text-muted-foreground">{bytes(disk().used_bytes)} used · {bytes(disk().available_bytes)} free · {bytes(disk().total_bytes)} total</Text>
                   </View>
