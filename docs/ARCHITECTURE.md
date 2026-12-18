@@ -55,3 +55,13 @@ Host operating system APIs
 - Linux reads `/proc/net/{tcp,tcp6,udp,udp6}` for endpoint/state inventory. It does not map sockets to processes or inspect packet payloads.
 - Other platforms return empty inventories until dedicated native adapters are validated.
 - Clipboard JSON backup is opt-in and user-triggered; settings import validates a versioned schema before changing the local refresh preference.
+
+
+## Linux inventory and analysis extensions
+
+- systemd inventory enumerates unit files in standard systemd unit directories. It does not infer active/running state and never calls systemctl or changes units.
+- Startup inventory reads XDG autostart .desktop entries from user and system directories. It reports metadata only; it does not launch or modify startup apps.
+- Directory analysis accepts an explicit absolute path from the user, canonicalizes it, skips symlinks, caps traversal at 5,000 entries and depth 5, and reports partial results when capped. It never writes or deletes files.
+- Local automation evaluates CPU (80%), memory (85%) and storage (90%) thresholds on foreground snapshots only. It is not a persistent background service.
+- The local activity log records SystemPilot app events, not OS-wide security events.
+- Keyboard shortcuts use NSH's shared keymap and are disabled while editing text. Urdu translation currently covers navigation labels only.

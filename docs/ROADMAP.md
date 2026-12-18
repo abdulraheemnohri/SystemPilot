@@ -21,23 +21,25 @@
 - [x] Storage volume inventory and capacity breakdown
 - [x] Linux sysfs GPU inventory (device IDs and VRAM where exposed); other platforms report unavailable
 - [x] Linux sysfs battery status and capacity; other platforms report unavailable
-- [ ] Directory usage analyzer (requires scoped directory-picker and traversal policy)
+- [x] Linux directory usage analyzer with explicit path entry, symlink skipping, depth and entry caps; other targets report unsupported
 - [ ] OS-managed persistent sampling service (background execution remains platform-specific)
 
 ## Milestone 2 — System management
 - [x] Read-only process detail inspection
 - [x] Process inventory search by name/PID and CPU, memory or name sorting
 - [ ] Safe process termination with confirmation and audit trail
-- [ ] Service inventory and service control with OS permissions
-- [ ] Startup application inventory
+- [x] Linux read-only systemd unit-file inventory (runtime state is not inferred)
+- [ ] Service control (intentionally excluded from read-only MVP)
+- [x] Linux user/system XDG autostart entry inventory
 - [ ] File explorer and disk analyzer
-- [ ] Audit trail for every privileged action
+- [x] Local app-event audit trail (not an OS security log; no privileged actions exist)
 
 ## Milestone 3 — Automation and extensibility
-- [ ] Local scheduler and rules engine
+- [x] Foreground local threshold rules for CPU, memory and storage; evaluated on snapshots (no background scheduler)
 - [ ] Signed plugin manifests and capability declarations
 - [x] Clipboard JSON export for resource history and settings; schema-checked settings import
-- [ ] Accessibility, keyboard shortcuts and localization
+- [x] Keyboard shortcuts for refresh and page navigation; Urdu navigation labels and accessible input labels
+- [ ] Full-screen Urdu localization and target-by-target accessibility audit
 
 ## Milestone 4 — Release
 - [ ] Platform-specific CI runners and SDK setup

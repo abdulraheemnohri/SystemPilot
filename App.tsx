@@ -1,7 +1,7 @@
-import { mount, signal, Text, View, Scroll, Each, Input, effect, cleanup, lifecycle, Clipboard } from "nsh";
+import { mount, signal, Text, View, Scroll, Each, effect, cleanup, lifecycle, Clipboard, keymap } from "nsh";
 import { Window } from "nsh/desktop";
 import { Storage } from "nsh/storage";
-import { Button as BaseButton } from "nsh/base";
+import { Button as BaseButton, Input } from "nsh/base";
 import { SystemInfo } from "systempilot-native";
 
 type ProcessRow = {
@@ -19,6 +19,9 @@ type SensorRow = { label: string; temperature_celsius: number | null; max_temper
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
 type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null };
 type ConnectionRow = { protocol: string; local_address: string; remote_address: string; state: string };
+type ServiceRow = { name: string; source: string; state: string };
+type StartupRow = { name: string; source: string; enabled: boolean };
+type DirectoryReport = { supported: boolean; path: string; total_bytes: number; file_count: number; directory_count: number; truncated: boolean; error?: string };
 
 type ResourceSample = {
   time: string;
@@ -43,6 +46,8 @@ type Snapshot = {
   batteries: BatteryRow[];
   gpu_devices: GpuRow[];
   network_connections: ConnectionRow[];
+  services: ServiceRow[];
+  startup_entries: StartupRow[];
   processes: ProcessRow[];
   capabilities: {
     system_metrics: boolean;
@@ -56,6 +61,8 @@ type Snapshot = {
     battery_inventory: boolean;
     gpu_inventory: boolean;
     network_connection_inventory: boolean;
+    service_inventory: boolean;
+    startup_inventory: boolean;
   };
 };
 
@@ -79,8 +86,10 @@ function readSnapshot(): Snapshot {
       batteries: [],
       gpu_devices: [],
       network_connections: [],
+      services: [],
+      startup_entries: [],
       processes: [],
-      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false, battery_inventory: false, gpu_inventory: false, network_connection_inventory: false }
+      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false, battery_inventory: false, gpu_inventory: false, network_connection_inventory: false, service_inventory: false, startup_inventory: false }
     };
   }
 }
@@ -162,7 +171,16 @@ function App() {
   const snapshot = signal(initialSnapshot);
   const history = signal([toResourceSample(initialSnapshot)]);
   const historyReady = signal(false);
-  const historyStatus = signal("Loading saved history…");\n  const exportStatus = signal("");
+  const historyStatus = signal("Loading saved history…");
+  const exportStatus = signal("");
+  const auditLog = signal<string[]>([]);
+  const directoryPath = signal("");
+  const directoryReport = signal<DirectoryReport | null>(null);
+  const directoryStatus = signal("Choose a directory path and run a bounded scan.");
+  const automationEnabled = signal(false);
+  const automationStatus = signal("Local threshold rules are off.");
+  const lastAutomationFingerprint = signal("");
+  const uiLanguage = signal("en");
   const page = signal("Overview");
   Storage.getItem("systempilot.resource-history.v1").then((stored) => {
     try {
@@ -184,6 +202,10 @@ function App() {
     historyStatus.set("Device storage unavailable — session-only mode");
     historyReady.set(true);
   });
+  Storage.getItem("systempilot.audit.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as string[] : []; if (Array.isArray(parsed)) auditLog.set(parsed.filter((x) => typeof x === "string").slice(0, 100)); } catch {} }).catch(() => {});
+  Storage.getItem("systempilot.automation.enabled.v1").then((stored) => automationEnabled.set(stored === "true")).catch(() => {});
+  Storage.getItem("systempilot.ui-language.v1").then((stored) => { if (stored === "ur") uiLanguage.set("ur"); }).catch(() => {});
+  const recordAudit = (message: string) => { const next = [(new Date()).toLocaleString() + " · " + message, ...auditLog()].slice(0, 100); auditLog.set(next); Storage.setItem("systempilot.audit.v1", JSON.stringify(next)).catch(() => {}); };
   const selectedPid = signal<number | null>(null);
   const processQuery = signal("");
   const processSort = signal("cpu");
@@ -195,8 +217,27 @@ function App() {
       .sort((a, b) => processSort() === "memory" ? b.memory_bytes - a.memory_bytes : processSort() === "name" ? a.name.localeCompare(b.name) : b.cpu_percent - a.cpu_percent);
   };
   const selectedProcess = () => snapshot().processes.find((item) => item.pid === selectedPid());
+  const evaluateAutomation = (value: Snapshot) => {
+    if (!automationEnabled()) { automationStatus.set("Local threshold rules are off."); lastAutomationFingerprint.set(""); return; }
+    const warnings: string[] = [];
+    if (value.cpu_percent >= 80) warnings.push("CPU ≥ 80%");
+    if (percent(value.memory_used_bytes, value.memory_total_bytes) >= 85) warnings.push("Memory ≥ 85%");
+    if (percent(value.storage_used_bytes, value.storage_total_bytes) >= 90) warnings.push("Storage ≥ 90%");
+    const fingerprint = warnings.join(" · ");
+    automationStatus.set(fingerprint ? "Threshold alert: " + fingerprint : "All monitored resources are below alert thresholds.");
+    if (fingerprint && fingerprint !== lastAutomationFingerprint()) recordAudit("Automation alert: " + fingerprint);
+    lastAutomationFingerprint.set(fingerprint);
+  };
+  const setAutomation = (enabled: boolean) => { automationEnabled.set(enabled); Storage.setItem("systempilot.automation.enabled.v1", String(enabled)).catch(() => {}); lastAutomationFingerprint.set(""); automationStatus.set(enabled ? "Rules enabled; evaluated on each refresh." : "Local threshold rules are off."); recordAudit("Automation rules " + (enabled ? "enabled" : "disabled")); if (enabled) evaluateAutomation(snapshot()); };
+  const scanDirectory = () => {
+    const path = directoryPath().trim();
+    if (!path) { directoryStatus.set("Enter an absolute directory path first."); return; }
+    try { const result = JSON.parse(SystemInfo.directory_usage(path)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
+    catch { directoryReport.set(null); directoryStatus.set("Directory scan failed; check the path and permissions."); }
+  };
   const refresh = () => {
     const next = readSnapshot();
+    evaluateAutomation(next);
     snapshot.set(next);
     if (historyReady()) {
       const updated = [...history(), toResourceSample(next)].slice(-30);
@@ -208,9 +249,29 @@ function App() {
       });
     }
   };
-  const exportHistory = async () => {\n    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.history.v1", exported_at: new Date().toISOString(), samples: history() }, null, 2)); exportStatus.set("History JSON copied to clipboard"); }\n    catch { exportStatus.set("Clipboard access denied or unavailable"); }\n  };\n  const exportSettings = async () => {\n    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); }\n    catch { exportStatus.set("Clipboard access denied or unavailable"); }\n  };\n  const importSettings = async () => {\n    try {\n      const raw = await Clipboard.readText();\n      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number };\n      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds))) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }\n      setAutoRefresh(Number(parsed.auto_refresh_seconds));\n      exportStatus.set("Settings imported and saved on this device");\n    } catch { exportStatus.set("Could not read valid settings from clipboard"); }\n  };\n  const clearHistory = () => {
+  const exportHistory = async () => {
+    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.history.v1", exported_at: new Date().toISOString(), samples: history() }, null, 2)); exportStatus.set("History JSON copied to clipboard"); recordAudit("Resource history exported to clipboard"); }
+    catch { exportStatus.set("Clipboard access denied or unavailable"); }
+  };
+  const exportSettings = async () => {
+    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), automation_enabled: automationEnabled(), ui_language: uiLanguage() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
+    catch { exportStatus.set("Clipboard access denied or unavailable"); }
+  };
+  const importSettings = async () => {
+    try {
+      const raw = await Clipboard.readText();
+      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; ui_language?: string };
+      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds)) || (parsed.ui_language !== undefined && !["en", "ur"].includes(parsed.ui_language)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
+      setAutoRefresh(Number(parsed.auto_refresh_seconds));
+      if (typeof parsed.automation_enabled === "boolean") setAutomation(parsed.automation_enabled);
+      if (parsed.ui_language) { uiLanguage.set(parsed.ui_language); Storage.setItem("systempilot.ui-language.v1", parsed.ui_language).catch(() => {}); }
+      exportStatus.set("Settings imported and saved on this device"); recordAudit("Settings imported from clipboard");
+    } catch { exportStatus.set("Could not read valid settings from clipboard"); }
+  };
+  const clearHistory = () => {
     const empty: ResourceSample[] = [];
     history.set(empty);
+    recordAudit("Resource history cleared");
     Storage.setItem("systempilot.resource-history.v1", JSON.stringify(empty)).then(() => {
       historyStatus.set("History cleared on this device");
     }).catch(() => {
@@ -222,6 +283,7 @@ function App() {
     const safeSeconds = [0, 5, 15, 30].includes(seconds) ? seconds : 0;
     autoRefreshSeconds.set(safeSeconds);
     Storage.setItem("systempilot.auto-refresh-seconds.v1", String(safeSeconds)).catch(() => {});
+    recordAudit("Automatic monitoring interval set to " + safeSeconds + " seconds");
   };
   effect(() => {
     const seconds = autoRefreshSeconds();
@@ -235,6 +297,9 @@ function App() {
     if ([5, 15, 30].includes(saved)) setAutoRefresh(saved);
   }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
+  const pageLabel = (name: string) => uiLanguage() === "ur" ? ({ Overview: "جائزہ", Processes: "پروسیسز", Hardware: "ہارڈویئر", Storage: "اسٹوریج", Network: "نیٹ ورک", History: "ہسٹری", Services: "سروسز", Automation: "آٹومیشن", Security: "سیکیورٹی", Settings: "ترتیبات" } as Record<string, string>)[name] || name : name;
+  const disposeShortcuts = keymap.bind({ "mod+r": () => refresh(), "mod+1": () => page.set("Overview"), "mod+2": () => page.set("Processes"), "mod+3": () => page.set("Hardware"), "mod+4": () => page.set("Storage"), "mod+5": () => page.set("Network"), "mod+6": () => page.set("History"), "mod+7": () => page.set("Services"), "mod+8": () => page.set("Automation"), "mod+9": () => page.set("Security"), "mod+0": () => page.set("Settings") }, { when: "notEditing" });
+  cleanup(() => disposeShortcuts());
   const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
   const disk = () => percent(snapshot().storage_used_bytes, snapshot().storage_total_bytes);
 
@@ -252,7 +317,7 @@ function App() {
             </View>
           </View>
           <Text class="px-2 pb-1 text-xs font-semibold text-muted-foreground">WORKSPACE</Text>
-          <Each of={pages}>{(item) => <NavItem title={item()} active={page() === item()} onPress={() => page.set(item())} />}</Each>
+          <Each of={pages}>{(item) => <NavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
           <View class="mt-auto rounded-xl border border-border p-3" style={{ gap: 5 }}>
             <Text class="text-xs font-semibold text-foreground">DEVICE</Text>
             <Text class="text-xs text-muted-foreground">{snapshot().hostname}</Text>
@@ -268,7 +333,7 @@ function App() {
         <View class="flex-1" style={{ minWidth: 0 }}>
           <View class="flex-row items-center justify-between border-b border-border px-5 py-4">
             <View style={{ gap: 3 }}>
-              <Text class="text-xl font-bold text-foreground">{page()}</Text>
+              <Text class="text-xl font-bold text-foreground">{pageLabel(page())}</Text>
               <Text class="text-xs text-muted-foreground">{snapshot().hostname} · Uptime {duration(snapshot().uptime_seconds)}</Text>
             </View>
             <BaseButton onPress={refresh} class="rounded-xl bg-primary px-4 py-2">
@@ -318,7 +383,7 @@ function App() {
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
                 <Text class="font-semibold text-foreground">Process inventory · read only</Text>
                 <Text class="text-xs text-muted-foreground">Search by process name or PID. Ending processes is intentionally unavailable in this MVP.</Text>
-                <Input value={processQuery()} onChange={({ value }) => processQuery.set(value)} placeholder="Search processes or PID…" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
+                <Input value={processQuery()} onChange={({ value }) => processQuery.set(value)} placeholder="Search processes or PID…" accessibilityLabel="Search processes by name or PID" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
                 <View class="flex-row flex-wrap gap-2">
                   <BaseButton onPress={() => processSort.set("cpu")} class={processSort() === "cpu" ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}><Text class={processSort() === "cpu" ? "text-primary-foreground text-xs" : "text-foreground text-xs"}>Sort: CPU</Text></BaseButton>
                   <BaseButton onPress={() => processSort.set("memory")} class={processSort() === "memory" ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}><Text class={processSort() === "memory" ? "text-primary-foreground text-xs" : "text-foreground text-xs"}>Sort: Memory</Text></BaseButton>
@@ -372,7 +437,23 @@ function App() {
                   </View>
                 )}</Each>
                 {snapshot().cpu_cores.length === 0 ? <Text class="text-sm text-muted-foreground">Per-core telemetry is unavailable on this target.</Text> : null}
-                <Text class="font-semibold text-foreground">GPU devices · best effort</Text>\n                <Each of={snapshot().gpu_devices}>{(gpu) => (\n                  <View class="border-b border-border py-2" style={{ gap: 4 }}>\n                    <Text class="text-sm font-semibold text-foreground">{gpu().name}</Text>\n                    <Text class="text-xs text-muted-foreground">Vendor {gpu().vendor_id} · Device {gpu().device_id} · VRAM {gpu().vram_bytes == null ? "Unavailable" : bytes(gpu().vram_bytes)}</Text>\n                  </View>\n                )}</Each>\n                {snapshot().gpu_devices.length === 0 ? <Text class="text-xs text-muted-foreground">GPU inventory is not exposed by this platform adapter. Utilization is not reported.</Text> : null}\n                <Text class="font-semibold text-foreground">Battery status</Text>\n                <Each of={snapshot().batteries}>{(battery) => (\n                  <View class="flex-row items-center justify-between border-b border-border py-2">\n                    <Text class="text-sm text-foreground">{battery().name} · {battery().status}</Text>\n                    <Text class="text-sm text-muted-foreground">{battery().capacity_percent == null ? "Unavailable" : battery().capacity_percent + "%"}</Text>\n                  </View>\n                )}</Each>\n                {snapshot().batteries.length === 0 ? <Text class="text-xs text-muted-foreground">Battery telemetry is unavailable on this platform or device.</Text> : null}\n                <Text class="font-semibold text-foreground">Temperature sensors</Text>
+                <Text class="font-semibold text-foreground">GPU devices · best effort</Text>
+                <Each of={snapshot().gpu_devices}>{(gpu) => (
+                  <View class="border-b border-border py-2" style={{ gap: 4 }}>
+                    <Text class="text-sm font-semibold text-foreground">{gpu().name}</Text>
+                    <Text class="text-xs text-muted-foreground">Vendor {gpu().vendor_id} · Device {gpu().device_id} · VRAM {gpu().vram_bytes == null ? "Unavailable" : bytes(gpu().vram_bytes)}</Text>
+                  </View>
+                )}</Each>
+                {snapshot().gpu_devices.length === 0 ? <Text class="text-xs text-muted-foreground">GPU inventory is not exposed by this platform adapter. Utilization is not reported.</Text> : null}
+                <Text class="font-semibold text-foreground">Battery status</Text>
+                <Each of={snapshot().batteries}>{(battery) => (
+                  <View class="flex-row items-center justify-between border-b border-border py-2">
+                    <Text class="text-sm text-foreground">{battery().name} · {battery().status}</Text>
+                    <Text class="text-sm text-muted-foreground">{battery().capacity_percent == null ? "Unavailable" : battery().capacity_percent + "%"}</Text>
+                  </View>
+                )}</Each>
+                {snapshot().batteries.length === 0 ? <Text class="text-xs text-muted-foreground">Battery telemetry is unavailable on this platform or device.</Text> : null}
+                <Text class="font-semibold text-foreground">Temperature sensors</Text>
                 <Each of={snapshot().temperature_sensors}>{(sensor) => (
                   <View class="flex-row items-center justify-between border-b border-border py-2">
                     <Text class="text-sm text-foreground">{sensor().label}</Text>
@@ -395,6 +476,14 @@ function App() {
                   </View>
                 )}</Each>
                 {snapshot().disks.length === 0 ? <Text class="text-sm text-muted-foreground">Volume inventory is unavailable on this target.</Text> : null}
+                <View class="mt-3 rounded-xl border border-border bg-muted p-3" style={{ gap: 10 }}>
+                  <Text class="font-semibold text-foreground">Directory usage analyzer · bounded scan</Text>
+                  <Text class="text-xs text-muted-foreground">Linux adapter only. Enter an absolute path you can read. Symlinks are skipped; traversal is limited to 5,000 entries and depth 5. No files are changed or deleted.</Text>
+                  <Input value={directoryPath()} onChange={({ value }) => directoryPath.set(value)} placeholder="/home/username/Documents" accessibilityLabel="Absolute directory path to analyze" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
+                  <BaseButton onPress={scanDirectory} class="self-start rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Analyze directory</Text></BaseButton>
+                  <Text class="text-xs text-muted-foreground">{directoryStatus()}</Text>
+                  {directoryReport() ? <View style={{ gap: 5 }}><Text class="text-sm text-foreground">Path: {directoryReport()!.path}</Text><Text class="text-sm text-foreground">Total size: {bytes(directoryReport()!.total_bytes)}</Text><Text class="text-sm text-foreground">Files: {directoryReport()!.file_count} · Directories: {directoryReport()!.directory_count}</Text><Text class="text-xs text-muted-foreground">{directoryReport()!.truncated ? "Partial result: safety limit reached." : directoryReport()!.supported ? "Complete within configured scan bounds." : "Not supported on this platform."}</Text></View> : null}
+                </View>
               </View>
             ) : page() === "History" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
@@ -467,6 +556,8 @@ function App() {
                   <BaseButton onPress={clearHistory} class="self-start rounded-xl border border-border px-4 py-2">
                     <Text class="font-semibold text-foreground">Clear history</Text>
                   </BaseButton>
+                  <BaseButton onPress={exportHistory} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Export JSON</Text></BaseButton>
+                  <Text class="text-xs text-muted-foreground">{exportStatus()}</Text>
                 </View>
               </View>
             ) : page() === "Network" ? (
@@ -487,6 +578,39 @@ function App() {
                   </View>
                 )}</Each>
                 {snapshot().network_interfaces.length === 0 ? <Text class="text-sm text-muted-foreground">Network interface counters are unavailable on this target.</Text> : null}
+                <Text class="font-semibold text-foreground">Socket inventory · read only</Text>
+                <Text class="text-xs text-muted-foreground">Kernel-reported TCP/UDP endpoints. Process ownership and packet contents are not collected.</Text>
+                <Each of={snapshot().network_connections}>{(connection) => (<View class="border-b border-border py-2" style={{ gap: 3 }}><Text class="text-xs font-semibold text-foreground">{connection().protocol.toUpperCase()} · {connection().state}</Text><Text class="text-xs text-muted-foreground">{connection().local_address} → {connection().remote_address}</Text></View>)}</Each>
+                {snapshot().network_connections.length === 0 ? <Text class="text-xs text-muted-foreground">Socket inventory is unavailable or not exposed by this platform.</Text> : null}
+              </View>
+            ) : page() === "Services" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">Installed service units · read only</Text>
+                <Text class="text-xs text-muted-foreground">Linux systemd unit-file inventory only. Presence does not mean active state. No service is started, stopped, enabled or disabled.</Text>
+                <Each of={snapshot().services}>{(service) => (<View class="border-b border-border py-2" style={{ gap: 4 }}><Text class="text-sm font-semibold text-foreground">{service().name}</Text><Text class="text-xs text-muted-foreground">{service().state} · {service().source}</Text></View>)}</Each>
+                {snapshot().services.length === 0 ? <Text class="text-sm text-muted-foreground">Service inventory unavailable or no unit files found.</Text> : null}
+                <Text class="font-semibold text-foreground">Startup application entries</Text>
+                <Text class="text-xs text-muted-foreground">User/system XDG autostart entries. Configured entries do not prove an app launched successfully.</Text>
+                <Each of={snapshot().startup_entries}>{(entry) => (<View class="border-b border-border py-2" style={{ gap: 4 }}><Text class="text-sm font-semibold text-foreground">{entry().name}</Text><Text class="text-xs text-muted-foreground">{entry().enabled ? "Enabled entry" : "Hidden/disabled entry"} · {entry().source}</Text></View>)}</Each>
+                {snapshot().startup_entries.length === 0 ? <Text class="text-sm text-muted-foreground">Startup entry inventory unavailable or empty.</Text> : null}
+              </View>
+            ) : page() === "Automation" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">Local resource rules</Text>
+                <Text class="text-xs text-muted-foreground">Rules run only when SystemPilot takes a snapshot. No background service, network call or remote notification.</Text>
+                <View class="rounded-xl bg-muted p-3" style={{ gap: 4 }}><Text class="text-sm font-semibold text-foreground">{automationEnabled() ? "Automation enabled" : "Automation disabled"}</Text><Text class="text-xs text-muted-foreground">{automationStatus()}</Text></View>
+                <BaseButton onPress={() => setAutomation(!automationEnabled())} class="self-start rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">{automationEnabled() ? "Disable rules" : "Enable rules"}</Text></BaseButton>
+                <Text class="text-sm text-foreground">CPU utilization ≥ 80%</Text><Text class="text-sm text-foreground">Memory utilization ≥ 85%</Text><Text class="text-sm text-foreground">Storage utilization ≥ 90%</Text>
+                <BaseButton onPress={() => { evaluateAutomation(snapshot()); recordAudit("Automation rules evaluated manually"); }} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Evaluate now</Text></BaseButton>
+              </View>
+            ) : page() === "Security" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">Local activity audit</Text>
+                <Text class="text-xs text-muted-foreground">Up to 100 app-level events are stored locally. This is not an OS security log and excludes activity outside SystemPilot.</Text>
+                <Text class="text-xs text-muted-foreground">{auditLog().length} recorded events</Text>
+                <Each of={auditLog()}>{(entry) => <Text class="border-b border-border py-2 text-xs text-foreground">{entry()}</Text>}</Each>
+                {auditLog().length === 0 ? <Text class="text-sm text-muted-foreground">No app activity recorded yet.</Text> : null}
+                <BaseButton onPress={() => { auditLog.set([]); Storage.setItem("systempilot.audit.v1", "[]").catch(() => {}); }} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Clear audit history</Text></BaseButton>
               </View>
             ) : page() === "Settings" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
@@ -515,6 +639,9 @@ function App() {
                 <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
                   <Text class="font-semibold text-primary-foreground">Refresh now</Text>
                 </BaseButton>
+                <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Settings backup</Text><View class="flex-row flex-wrap gap-2"><BaseButton onPress={exportSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Export settings</Text></BaseButton><BaseButton onPress={importSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Import from clipboard</Text></BaseButton></View><Text class="text-xs text-muted-foreground">{exportStatus()}</Text></View>
+                <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Navigation language</Text><View class="flex-row gap-2"><BaseButton onPress={() => { uiLanguage.set("en"); Storage.setItem("systempilot.ui-language.v1", "en").catch(() => {}); recordAudit("Navigation language set to English"); }} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">English</Text></BaseButton><BaseButton onPress={() => { uiLanguage.set("ur"); Storage.setItem("systempilot.ui-language.v1", "ur").catch(() => {}); recordAudit("Navigation language set to Urdu"); }} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">اردو</Text></BaseButton></View><Text class="text-xs text-muted-foreground">Urdu currently translates navigation labels only; full-screen translation remains open.</Text></View>
+                <View style={{ gap: 5 }}><Text class="font-semibold text-foreground">Keyboard shortcuts</Text><Text class="text-xs text-muted-foreground">{keymap.label("mod+r")} Refresh · {keymap.label("mod+1")}–{keymap.label("mod+0")} Navigate pages (disabled while editing text).</Text></View>
               </View>
             ) : (
               <View class="rounded-2xl border border-border bg-card p-5" style={{ gap: 8 }}>

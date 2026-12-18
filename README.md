@@ -86,3 +86,14 @@ This is the first MVP implementation, not a full system-control suite. Linux-onl
 ## Additional monitoring
 
 Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inventory from read-only kernel interfaces. GPU utilization is not claimed. Other platforms explicitly show unavailable data until native adapters are implemented. Settings and history can be backed up as JSON through an explicit clipboard action; settings import accepts only the versioned SystemPilot schema.
+
+
+## Management and automation
+
+- **Storage analyzer:** enter an absolute Linux directory path. The scanner skips symlinks and is bounded to 5,000 entries and depth 5; capped results are explicitly marked partial.
+- **Services:** Linux systemd unit-file inventory only. A present unit file is not reported as running; service control is intentionally excluded.
+- **Startup:** Linux XDG autostart entry inventory. Entries are never changed or executed.
+- **Automation:** opt-in local CPU ≥80%, memory ≥85% and storage ≥90% alerts, evaluated during foreground snapshots.
+- **Security:** local app-event audit history (up to 100 events), not an OS-wide security audit log.
+- **Keyboard:** refresh and page-navigation shortcuts via NSH keymap; shortcuts do not fire while text fields are being edited.
+- **Language:** Urdu navigation labels are available; the rest of the interface remains English pending complete translation.

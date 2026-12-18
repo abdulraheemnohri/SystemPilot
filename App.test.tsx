@@ -104,3 +104,41 @@ test("settings supports clipboard backup and schema-checked import", async () =>
   expect(app.texts()).toContain("Export settings");
   expect(app.texts()).toContain("Import from clipboard");
 });
+
+
+test("services screen renders explicit read-only service and startup inventory", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Services");
+  expect(app.texts()).toContain("Installed service units");
+  expect(app.texts()).toContain("Startup application entries");
+  expect(app.texts()).toContain("No service is started, stopped, enabled or disabled");
+});
+
+test("storage screen offers a bounded directory usage scan", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Storage");
+  expect(app.texts()).toContain("Directory usage analyzer");
+  expect(app.texts()).toContain("Analyze directory");
+});
+
+test("automation screen exposes local resource threshold rules", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Automation");
+  expect(app.texts()).toContain("Local resource rules");
+  expect(app.texts()).toContain("CPU utilization ≥ 80%");
+  expect(app.texts()).toContain("No background service");
+});
+
+test("security screen exposes a local app activity audit", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Security");
+  expect(app.texts()).toContain("Local activity audit");
+  expect(app.texts()).toContain("This is not an OS security log");
+});
+
+test("settings exposes keyboard shortcuts and Urdu navigation language", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  expect(app.texts()).toContain("Keyboard shortcuts");
+  expect(app.texts()).toContain("اردو");
+});

@@ -13,6 +13,9 @@ pub struct SystemInfo;
 impl SystemInfo {
     /// Collect a point-in-time snapshot as JSON. This API never changes system state.
     pub fn snapshot() -> String { snapshot_json() }
+
+    /// Scan a user-selected directory with strict depth and entry limits.
+    pub fn directory_usage(path: String) -> String { directory_usage_json(path) }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -72,6 +75,11 @@ fn snapshot_json() -> String {
     #[cfg(not(target_os = "linux"))]
     let (batteries, gpu_devices, network_connections): (Vec<serde_json::Value>, Vec<serde_json::Value>, Vec<serde_json::Value>) = (Vec::new(), Vec::new(), Vec::new());
 
+    #[cfg(target_os = "linux")]
+    let (services, startup_entries) = linux_services_and_startup();
+    #[cfg(not(target_os = "linux"))]
+    let (services, startup_entries): (Vec<serde_json::Value>, Vec<serde_json::Value>) = (Vec::new(), Vec::new());
+
     json!({
         "platform": std::env::consts::OS,
         "hostname": System::host_name().unwrap_or_else(|| "unknown-device".to_owned()),
@@ -80,7 +88,7 @@ fn snapshot_json() -> String {
         "storage_total_bytes": storage_total_bytes, "storage_used_bytes": storage_used_bytes,
         "cpu_cores": cpu_cores, "disks": disk_details, "network_interfaces": network_interfaces,
         "temperature_sensors": sensors, "batteries": batteries, "gpu_devices": gpu_devices,
-        "network_connections": network_connections, "processes": processes,
+        "network_connections": network_connections, "services": services, "startup_entries": startup_entries, "processes": processes,
         "capabilities": {
             "system_metrics": true, "process_inventory": !processes.is_empty(),
             "cpu_core_inventory": !cpu_cores.is_empty(), "disk_inventory": !disk_details.is_empty(),
@@ -88,6 +96,7 @@ fn snapshot_json() -> String {
             "temperature_sensors": sensors.iter().any(|s| s["temperature_celsius"].is_number()),
             "battery_inventory": !batteries.is_empty(), "gpu_inventory": !gpu_devices.is_empty(),
             "network_connection_inventory": !network_connections.is_empty(),
+            "service_inventory": !services.is_empty(), "startup_inventory": !startup_entries.is_empty(),
             "process_termination": false, "service_control": false
         }
     }).to_string()
@@ -151,6 +160,100 @@ fn linux_hardware_and_sockets() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
     (batteries, gpu_devices, connections)
 }
 
+
+#[cfg(target_os = "linux")]
+fn linux_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use serde_json::json;
+    use std::{collections::BTreeSet, fs, path::PathBuf};
+    let mut service_paths = BTreeSet::new();
+    for root in ["/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system", "/run/systemd/system"] {
+        if let Ok(entries) = fs::read_dir(root) {
+            for entry in entries.flatten().take(1000) {
+                let path = entry.path();
+                if path.extension().and_then(|v| v.to_str()) == Some("service") { service_paths.insert(path); }
+            }
+        }
+    }
+    let services: Vec<_> = service_paths.iter().take(250).map(|path| json!({
+        "name": path.file_name().unwrap_or_default().to_string_lossy(),
+        "source": path.to_string_lossy(),
+        "state": "Unit file present; runtime state not queried"
+    })).collect();
+    let mut startup = Vec::new();
+    let mut roots = Vec::new();
+    if let Some(home) = std::env::var_os("HOME") { roots.push((PathBuf::from(home).join(".config/autostart"), "user")); }
+    roots.push((PathBuf::from("/etc/xdg/autostart"), "system"));
+    for (root, scope) in roots {
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten().take(500) {
+                let path = entry.path();
+                if path.extension().and_then(|v| v.to_str()) != Some("desktop") { continue; }
+                let content = fs::read_to_string(&path).unwrap_or_default();
+                let mut name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                let mut hidden = false;
+                for line in content.lines() {
+                    if let Some(value) = line.strip_prefix("Name=") { name = value.trim().to_owned(); }
+                    if line.trim() == "Hidden=true" { hidden = true; }
+                }
+                startup.push(json!({"name": name, "source": format!("{} · {}", scope, path.display()), "enabled": !hidden}));
+            }
+        }
+    }
+    (services, startup)
+}
+
+#[cfg(target_os = "linux")]
+fn directory_usage_json(raw_path: String) -> String {
+    use serde_json::json;
+    use std::{fs, path::PathBuf};
+    let requested = raw_path.trim();
+    if requested.is_empty() {
+        return json!({"supported": true, "path": "", "total_bytes": 0, "file_count": 0, "directory_count": 0, "truncated": false, "error": "A directory path is required"}).to_string();
+    }
+    let root = match fs::canonicalize(requested) {
+        Ok(path) => path,
+        Err(error) => return json!({"supported": true, "path": requested, "total_bytes": 0, "file_count": 0, "directory_count": 0, "truncated": false, "error": format!("Cannot open directory: {error}")}).to_string(),
+    };
+    if !root.is_dir() {
+        return json!({"supported": true, "path": root.to_string_lossy(), "total_bytes": 0, "file_count": 0, "directory_count": 0, "truncated": false, "error": "The selected path is not a directory"}).to_string();
+    }
+    let mut stack: Vec<(PathBuf, usize)> = vec![(root.clone(), 0)];
+    let mut total_bytes: u64 = 0;
+    let mut file_count: u64 = 0;
+    let mut directory_count: u64 = 0;
+    let mut visited: usize = 0;
+    let mut truncated = false;
+    const MAX_ENTRIES: usize = 5000;
+    const MAX_DEPTH: usize = 5;
+    while let Some((directory, depth)) = stack.pop() {
+        let entries = match fs::read_dir(&directory) { Ok(entries) => entries, Err(_) => continue };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > MAX_ENTRIES { truncated = true; break; }
+            let path = entry.path();
+            let kind = match entry.file_type() { Ok(kind) => kind, Err(_) => continue };
+            if kind.is_symlink() { continue; }
+            if kind.is_dir() {
+                directory_count += 1;
+                if depth < MAX_DEPTH { stack.push((path, depth + 1)); } else { truncated = true; }
+            } else if kind.is_file() {
+                file_count += 1;
+                if let Ok(metadata) = entry.metadata() { total_bytes = total_bytes.saturating_add(metadata.len()); }
+            }
+        }
+        if truncated { break; }
+    }
+    json!({"supported": true, "path": root.to_string_lossy(), "total_bytes": total_bytes,
+        "file_count": file_count, "directory_count": directory_count, "truncated": truncated,
+        "max_entries": MAX_ENTRIES, "max_depth": MAX_DEPTH, "follows_symlinks": false}).to_string()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn directory_usage_json(path: String) -> String {
+    serde_json::json!({"supported": false, "path": path, "total_bytes": 0, "file_count": 0,
+        "directory_count": 0, "truncated": false, "error": "Directory analysis is currently implemented only for Linux"}).to_string()
+}
+
 #[cfg(target_arch = "wasm32")]
 fn snapshot_json() -> String {
     serde_json::json!({
@@ -158,10 +261,11 @@ fn snapshot_json() -> String {
         "cpu_percent": 0, "memory_total_bytes": 0, "memory_used_bytes": 0,
         "storage_total_bytes": 0, "storage_used_bytes": 0, "cpu_cores": [], "disks": [],
         "network_interfaces": [], "temperature_sensors": [], "batteries": [],
-        "gpu_devices": [], "network_connections": [], "processes": [],
+        "gpu_devices": [], "network_connections": [], "services": [], "startup_entries": [], "processes": [],
         "capabilities": {"system_metrics": false, "process_inventory": false, "cpu_core_inventory": false,
             "disk_inventory": false, "network_inventory": false, "temperature_sensors": false,
             "battery_inventory": false, "gpu_inventory": false, "network_connection_inventory": false,
+            "service_inventory": false, "startup_inventory": false,
             "process_termination": false, "service_control": false}
     }).to_string()
 }
@@ -175,7 +279,7 @@ mod tests {
         assert!(value.get("platform").is_some());
         assert_eq!(value["capabilities"]["process_termination"], false);
         assert_eq!(value["capabilities"]["service_control"], false);
-        for field in ["batteries", "gpu_devices", "network_connections"] {
+        for field in ["batteries", "gpu_devices", "network_connections", "services", "startup_entries"] {
             assert!(value.get(field).is_some(), "missing {field}");
         }
     }
@@ -184,11 +288,29 @@ mod tests {
     fn native_snapshot_has_resource_and_inventory_fields() {
         let value: serde_json::Value = serde_json::from_str(&snapshot_json()).expect("valid JSON");
         for field in ["cpu_percent", "memory_total_bytes", "processes", "cpu_cores", "disks",
-            "network_interfaces", "temperature_sensors", "batteries", "gpu_devices", "network_connections"] {
+            "network_interfaces", "temperature_sensors", "batteries", "gpu_devices", "network_connections", "services", "startup_entries"] {
             assert!(value.get(field).is_some(), "missing {field}");
         }
         assert!(value["processes"].is_array());
         assert!(value["disks"].is_array());
         assert!(value["network_interfaces"].is_array());
+    }
+}
+
+#[cfg(test)]
+mod directory_tests {
+    use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn directory_scan_rejects_missing_paths_without_panicking() {
+        let value: serde_json::Value = serde_json::from_str(&directory_usage_json("/this/path/should/not/exist/systempilot".into())).unwrap();
+        assert_eq!(value["supported"], true);
+        assert!(value["error"].is_string());
+    }
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn directory_scan_reports_unsupported() {
+        let value: serde_json::Value = serde_json::from_str(&directory_usage_json("C:/".into())).unwrap();
+        assert_eq!(value["supported"], false);
     }
 }
