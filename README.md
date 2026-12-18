@@ -119,3 +119,6 @@ SystemPilot distinguishes hardware discovery from execution support. Linux accel
 
 
 Windows also performs best-effort read-only PnP/CIM discovery for accelerator-class devices and known accelerator labels. Classification recognizes TPU, DSP, FPGA, NPU, VPU and generic AI accelerator signatures, rejects unrelated generic devices, and is covered by platform-independent unit tests. This is heuristic hardware inventory only; runtime compatibility and utilization remain unverified/unexposed.
+
+
+On macOS, Apple Neural Engine is represented as an integrated capability inferred from Apple M-series chip identity. SystemPilot does not claim that the Neural Engine is separately enumerated, that Core ML can execute a workload, or that utilization is available.

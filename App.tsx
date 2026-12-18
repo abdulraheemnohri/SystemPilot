@@ -20,7 +20,7 @@ type NetworkRow = { name: string; received_total_bytes: number; transmitted_tota
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
 type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null };
-type AcceleratorRow = { kind: string; name: string; vendor: string; vendor_id: string; device_id: string; driver: string; interface: string; runtime_status?: string; runtime_detail?: string; utilization_status?: string; source: string };
+type AcceleratorRow = { kind: string; name: string; vendor: string; vendor_id: string; device_id: string; driver: string; interface: string; runtime_status?: string; runtime_detail?: string; utilization_status?: string; detection_basis?: string; source: string };
 type ConnectionRow = { protocol: string; local_address: string; remote_address: string; state: string };
 type ServiceRow = { name: string; source: string; state: string };
 type StartupRow = { name: string; source: string; enabled: boolean };
@@ -578,7 +578,7 @@ function App() {
                     </View>
                     <Text class="text-xs text-muted-foreground">{accelerator().vendor} · Driver {accelerator().driver} · {accelerator().interface}</Text>
                     <Text class="text-xs text-muted-foreground">Vendor {accelerator().vendor_id || "Unknown"} · Device {accelerator().device_id || "Unknown"}</Text>
-                    <Text class="text-xs text-muted-foreground">Runtime: {accelerator().runtime_status || "not_checked"} · Utilization: {accelerator().utilization_status || "not_exposed"}</Text>
+                    <Text class="text-xs text-muted-foreground">Identification: {accelerator().detection_basis === "integrated_chip_identity_inference" ? "Integrated chip identity (inferred)" : "Operating-system device inventory"} · Runtime: {accelerator().runtime_status || "not_checked"} · Utilization: {accelerator().utilization_status || "not_exposed"}</Text>
                     <Text class="text-xs text-muted-foreground">{accelerator().runtime_detail || "Hardware detection does not confirm model execution support."}</Text>
                   </View>
                 )}</Each>

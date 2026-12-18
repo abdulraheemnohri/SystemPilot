@@ -147,9 +147,11 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let accelerator_devices = if grants.gpu_inventory { linux_accelerator_inventory() } else { Vec::new() };
     #[cfg(target_os="windows")]
     let accelerator_devices = if grants.gpu_inventory { windows_accelerator_inventory() } else { Vec::new() };
-    #[cfg(not(any(target_os="linux", target_os="windows")))]
+    #[cfg(target_os="macos")]
+    let accelerator_devices = if grants.gpu_inventory { macos_accelerator_inventory() } else { Vec::new() };
+    #[cfg(not(any(target_os="linux", target_os="windows", target_os="macos")))]
     let accelerator_devices: Vec<serde_json::Value> = Vec::new();
-    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(any(target_os="linux", target_os="windows")) { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
+    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(any(target_os="linux", target_os="windows", target_os="macos")) { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
     #[cfg(target_os="linux")]
     let (services,startup_entries)=linux_services_and_startup(grants.service_inventory,grants.startup_inventory);
     #[cfg(target_os="macos")]
@@ -175,6 +177,57 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "process_termination":false,"service_control":false}}).to_string()
 }
 
+
+#[cfg(target_os = "macos")]
+fn apple_silicon_has_integrated_neural_engine(chip_identity: &str) -> bool {
+    let chip = chip_identity.to_ascii_lowercase();
+    chip.contains("apple m1") || chip.contains("apple m2") || chip.contains("apple m3")
+        || chip.contains("apple m4") || chip.contains("apple m5")
+}
+
+#[cfg(target_os = "macos")]
+fn macos_accelerator_inventory() -> Vec<serde_json::Value> {
+    use serde_json::{json, Value};
+    use std::process::Command;
+    let output = match Command::new("/usr/sbin/system_profiler").args(["SPHardwareDataType", "-json"]).output() {
+        Ok(output) if output.status.success() => output,
+        _ => return Vec::new(),
+    };
+    let parsed: Value = match serde_json::from_slice(&output.stdout) {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    fn find_chip_identity(value: &Value) -> Option<&str> {
+        match value {
+            Value::Object(map) => {
+                for key in ["chip_type", "cpu_type", "processor_name"] {
+                    if let Some(chip) = map.get(key).and_then(Value::as_str) {
+                        if chip.to_ascii_lowercase().contains("apple m") { return Some(chip); }
+                    }
+                }
+                map.values().find_map(find_chip_identity)
+            }
+            Value::Array(items) => items.iter().find_map(find_chip_identity),
+            _ => None,
+        }
+    }
+    let Some(chip) = find_chip_identity(&parsed) else { return Vec::new(); };
+    if !apple_silicon_has_integrated_neural_engine(chip) { return Vec::new(); }
+    vec![json!({
+        "kind": "NPU",
+        "name": "Apple Neural Engine (integrated; inferred from chip identity)",
+        "vendor": "Apple",
+        "vendor_id": "",
+        "device_id": "",
+        "driver": "integrated",
+        "interface": "macOS System Profiler",
+        "runtime_status": "not_checked",
+        "runtime_detail": "Apple Silicon chip identity indicates an integrated Neural Engine; this query does not validate Core ML execution or expose Neural Engine utilization.",
+        "utilization_status": "not_exposed",
+        "detection_basis": "integrated_chip_identity_inference",
+        "source": chip
+    })]
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn classify_windows_accelerator(name: &str, driver: &str, class: &str, vendor: &str) -> Option<&'static str> {
@@ -248,6 +301,7 @@ $items | Select-Object @{n='name';e={$_.Name}}, @{n='vendor';e={$_.Manufacturer}
             "interface": "Windows PnP",
             "runtime_status": "not_checked",
             "runtime_detail": "PnP discovery does not verify a compatible vendor runtime or driver stack.",
+            "detection_basis": "windows_pnp_metadata",
             "utilization_status": "not_exposed",
             "source": device_id
         }));
@@ -318,6 +372,7 @@ fn linux_accelerator_inventory() -> Vec<serde_json::Value> {
             "driver": driver, "interface": interface,
             "runtime_status": "not_checked",
             "runtime_detail": "Device discovery does not verify a compatible vendor runtime or driver stack.",
+            "detection_basis": "os_device_inventory",
             "utilization_status": "not_exposed",
             "source": canonical.to_string_lossy()
         }));
@@ -621,6 +676,15 @@ mod diagnostics_tests {
             assert_eq!(device["utilization_status"], "not_exposed");
             assert!(device["runtime_detail"].as_str().unwrap().contains("does not verify"));
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn apple_silicon_chip_identity_is_reported_as_integrated_not_enumerated() {
+        assert!(apple_silicon_has_integrated_neural_engine("Apple M1 Pro"));
+        assert!(apple_silicon_has_integrated_neural_engine("Apple M4 Max"));
+        assert!(!apple_silicon_has_integrated_neural_engine("Intel Core i7"));
+        assert!(!apple_silicon_has_integrated_neural_engine("Apple A15"));
     }
 
     #[test]
