@@ -208,7 +208,7 @@ const NAV_GLYPHS: Record<string, string> = {
 function NavItem(props: { title: string; active: boolean; onPress: () => void }) {
   const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton onPress={props.onPress} class={props.active ? "w-full rounded-xl border border-primary/20 bg-primary/10 px-3 py-3 text-left" : "w-full rounded-xl px-3 py-3 text-left"}>
+    <View role="button" onPress={props.onPress} class={props.active ? "w-full rounded-xl border border-primary/20 bg-primary/10 px-3 py-3 text-left" : "w-full rounded-xl px-3 py-3 text-left"}>
       <View class="flex-row items-center gap-3">
         <View class={props.active ? "h-8 w-8 items-center justify-center rounded-lg bg-primary" : "h-8 w-8 items-center justify-center rounded-lg bg-muted"}>
           <Text class={props.active ? "font-semibold text-primary-foreground" : "font-semibold text-muted-foreground"}>{glyph}</Text>
@@ -216,19 +216,19 @@ function NavItem(props: { title: string; active: boolean; onPress: () => void })
         <Text class={props.active ? "font-semibold text-primary" : "text-foreground"}>{props.title}</Text>
         {props.active ? <View class="ml-auto h-1.5 w-1.5 rounded-full bg-primary" /> : null}
       </View>
-    </BaseButton>
+    </View>
   );
 }
 
 function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
   const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "w-1/3 rounded-xl px-2 py-2 text-center"}>
+    <View role="button" onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "w-1/3 rounded-xl px-2 py-2 text-center"}>
       <View class="items-center" style={{ gap: 3 }}>
         <Text class={props.active ? "font-semibold text-primary" : "text-muted-foreground"}>{glyph}</Text>
         <Text class={props.active ? "text-xs font-semibold text-primary" : "text-xs text-foreground"}>{props.title}</Text>
       </View>
-    </BaseButton>
+    </View>
   );
 }
 
@@ -423,7 +423,7 @@ function App() {
               <View class="h-2 w-2 rounded-full bg-green-500" />
               <Text class="text-xs font-semibold text-green-500">LOCAL SESSION</Text>
             </View>
-            <Text class="text-sm font-semibold text-foreground" numberOfLines={1}>{snapshot().hostname}</Text>
+            <Text class="text-sm font-semibold text-foreground">{snapshot().hostname}</Text>
             <Text class="text-xs text-muted-foreground">{snapshot().platform} · Read-only mode</Text>
           </View>
         </View>
@@ -435,6 +435,7 @@ function App() {
         <View class="flex-1" style={{ minWidth: 0 }}>
           <View class="flex-row items-center justify-between border-b border-border bg-card/70 px-5 py-4" style={{ gap: 12 }}>
             <View style={{ gap: 4, flex: 1 }}>
+              <Text class="text-xs font-bold tracking-widest text-primary">SystemPilot</Text>
               <Text class="text-xl font-bold tracking-tight text-foreground">{pageLabel(page())}</Text>
               <Text class="text-xs text-muted-foreground">{snapshot().hostname} · Uptime {duration(snapshot().uptime_seconds)}</Text>
             </View>
