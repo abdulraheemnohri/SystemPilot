@@ -288,7 +288,7 @@ fn directory_usage_json(path: String) -> String {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn snapshot_json() -> String {
+fn snapshot_json(_grants: &PermissionSet) -> String {
     serde_json::json!({
         "platform": "web", "hostname": "browser-sandbox", "uptime_seconds": 0,
         "cpu_percent": 0, "memory_total_bytes": 0, "memory_used_bytes": 0,
@@ -345,5 +345,40 @@ mod directory_tests {
     fn directory_scan_reports_unsupported() {
         let value: serde_json::Value = serde_json::from_str(&directory_usage_json("C:/".into())).unwrap();
         assert_eq!(value["supported"], false);
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+
+    #[test]
+    fn missing_or_invalid_grants_default_to_deny() {
+        let missing = PermissionSet::from_json("{}");
+        let malformed = PermissionSet::from_json("not-json");
+        assert!(!missing.system_metrics && !missing.process_inventory && !missing.disk_inventory);
+        assert!(!malformed.network_inventory && !malformed.service_inventory && !malformed.startup_inventory);
+    }
+
+    #[test]
+    fn explicit_grants_are_individual_and_not_implied() {
+        let grants = PermissionSet::from_json(r#"{"system_metrics":true,"process_inventory":false,"disk_inventory":true}"#);
+        assert!(grants.system_metrics);
+        assert!(grants.disk_inventory);
+        assert!(!grants.process_inventory);
+        assert!(!grants.network_inventory);
+        assert!(!grants.service_inventory);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn native_snapshot_with_no_grants_exposes_no_inventory() {
+        let value: serde_json::Value = serde_json::from_str(&snapshot_json(&PermissionSet::default())).expect("valid JSON");
+        assert_eq!(value["hostname"], "permission denied");
+        assert_eq!(value["processes"].as_array().unwrap().len(), 0);
+        assert_eq!(value["disks"].as_array().unwrap().len(), 0);
+        assert_eq!(value["network_interfaces"].as_array().unwrap().len(), 0);
+        assert_eq!(value["capabilities"]["process_termination"], false);
+        assert_eq!(value["capabilities"]["service_control"], false);
     }
 }
