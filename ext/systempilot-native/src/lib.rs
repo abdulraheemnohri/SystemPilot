@@ -77,7 +77,11 @@ fn snapshot_json() -> String {
 
     #[cfg(target_os = "linux")]
     let (services, startup_entries) = linux_services_and_startup();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    let (services, startup_entries) = macos_services_and_startup();
+    #[cfg(target_os = "windows")]
+    let (services, startup_entries) = windows_services_and_startup();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     let (services, startup_entries): (Vec<serde_json::Value>, Vec<serde_json::Value>) = (Vec::new(), Vec::new());
 
     json!({
@@ -196,6 +200,112 @@ fn linux_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
                     if line.trim() == "Hidden=true" { hidden = true; }
                 }
                 startup.push(json!({"name": name, "source": format!("{} · {}", scope, path.display()), "enabled": !hidden}));
+            }
+        }
+    }
+    (services, startup)
+}
+
+
+#[cfg(target_os = "macos")]
+fn macos_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use serde_json::json;
+    use std::{collections::HashMap, fs, path::PathBuf, process::Command};
+
+    // launchctl list is an inspection-only query; no bootstrap/kickstart/enable calls are made.
+    let output = Command::new("launchctl").arg("list").output().ok();
+    let mut loaded = HashMap::<String, String>::new();
+    if let Some(output) = output.filter(|o| o.status.success()) {
+        for line in String::from_utf8_lossy(&output.stdout).lines().skip(1).take(2000) {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            if fields.len() >= 3 {
+                loaded.insert(fields[2].to_owned(), format!("Loaded (PID {}, status {})", fields[0], fields[1]));
+            }
+        }
+    }
+    let services: Vec<_> = loaded.iter().take(500).map(|(label, state)| json!({
+        "name": label, "source": "launchctl", "state": state
+    })).collect();
+
+    let mut roots = vec![
+        (PathBuf::from("/System/Library/LaunchAgents"), "system agent"),
+        (PathBuf::from("/Library/LaunchAgents"), "shared agent"),
+        (PathBuf::from("/Library/LaunchDaemons"), "daemon"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        roots.push((PathBuf::from(home).join("Library/LaunchAgents"), "user agent"));
+    }
+    let mut startup = Vec::new();
+    for (root, scope) in roots {
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten().take(500usize.saturating_sub(startup.len())) {
+                let path = entry.path();
+                if path.extension().and_then(|v| v.to_str()) != Some("plist") { continue; }
+                let content = fs::read_to_string(&path).unwrap_or_default();
+                let label = content.split("<key>Label</key>").nth(1)
+                    .and_then(|tail| tail.split("<string>").nth(1))
+                    .and_then(|tail| tail.split("</string>").next())
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| path.file_stem().and_then(|v| v.to_str()).unwrap_or("Unknown"));
+                startup.push(json!({
+                    "name": label, "source": format!("{} · {}", scope, path.display()),
+                    "enabled": true
+                }));
+            }
+        }
+    }
+    (services, startup)
+}
+
+#[cfg(target_os = "windows")]
+fn windows_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use serde_json::json;
+    use std::process::Command;
+
+    // sc query and reg query only read the service manager and Run-key configuration.
+    let mut services = Vec::new();
+    if let Ok(output) = Command::new("sc.exe").args(["query", "type=", "service", "state=", "all"]).output() {
+        if output.status.success() {
+            let text = String::from_utf8_lossy(&output.stdout);
+            let mut name: Option<String> = None;
+            let mut state = String::from("State unavailable");
+            for line in text.lines() {
+                let Some((key, value)) = line.split_once(':') else { continue; };
+                match key.trim() {
+                    "SERVICE_NAME" => {
+                        if let Some(previous) = name.replace(value.trim().to_owned()) {
+                            services.push(json!({"name": previous, "source": "Windows Service Control Manager", "state": state}));
+                        }
+                        state = String::from("State unavailable");
+                    }
+                    "STATE" => state = value.trim().to_owned(),
+                    _ => {}
+                }
+            }
+            if let Some(last) = name {
+                services.push(json!({"name": last, "source": "Windows Service Control Manager", "state": state}));
+            }
+        }
+    }
+    services.truncate(500);
+
+    let mut startup = Vec::new();
+    for key in [
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run",
+    ] {
+        if let Ok(output) = Command::new("reg.exe").args(["query", key]).output() {
+            if !output.status.success() { continue; }
+            for line in String::from_utf8_lossy(&output.stdout).lines().skip(1) {
+                let fields: Vec<_> = line.split_whitespace().collect();
+                if fields.len() >= 3 && startup.len() < 500 {
+                    startup.push(json!({
+                        "name": fields[0], "source": format!("{} ({})", key, fields[1]),
+                        "enabled": true
+                    }));
+                }
             }
         }
     }
