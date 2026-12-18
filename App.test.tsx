@@ -38,3 +38,13 @@ test("resource history records bounded session samples", async () => {
   await app.press("Record sample");
   expect(app.texts()).toContain("2");
 });
+
+
+test("process inventory provides search and sorting controls", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Processes");
+  expect(app.texts()).toContain("Search by process name or PID");
+  expect(app.texts()).toContain("Sort: CPU");
+  expect(app.texts()).toContain("Sort: Memory");
+  expect(app.texts()).toContain("Sort: Name");
+});
