@@ -42,8 +42,14 @@
 - [x] Offline interface localization foundation with English default and Urdu, Arabic, Spanish and French language choices for translated interface strings
 - [ ] Complete translation coverage audit, locale-specific date/number formatting and target-by-target accessibility audit
 
-## Milestone 4 — Permission and platform coverage\n- [x] Local user-controlled permission preferences, deny-by-default, per-capability grant/revoke and settings backup support\n- [x] Explicit non-grantable destructive capabilities: process termination, service enable/disable, startup modification and automatic elevation\n- [x] Windows read-only Service Control Manager state parsing and read-only startup registry inventory\n- [ ] Enforce app permission decisions at the native collection boundary (current UI preference layer masks displayed results; OS-level prompts remain platform-owned)\n- [ ] Add native OS permission request/status adapters for Android, iOS, macOS, Windows and Linux where each OS exposes a permission model\n- [ ] Add permission-specific integration tests on every supported platform\n\n## Milestone 5 — Release
+## Milestone 4 — Permission and platform coverage\n- [x] Local user-controlled permission preferences, deny-by-default, per-capability grant/revoke and settings backup support\n- [x] Explicit non-grantable destructive capabilities: process termination, service enable/disable, startup modification and automatic elevation\n- [x] Windows read-only Service Control Manager state parsing and read-only startup registry inventory\n- [x] Enforce app permission decisions at the native collection boundary; denied collectors are skipped and denied directory scans are rejected\n- [ ] Add native OS permission request/status adapters for Android, iOS, macOS, Windows and Linux where each OS exposes a permission model\n- [ ] Add permission-specific integration tests on every supported platform\n- [ ] Add OS-specific permission status adapters and interactive prompts where supported; app-level grants do not substitute for OS grants\n\n## Milestone 5 — Release
 - [ ] Platform-specific CI runners and SDK setup
 - [ ] Native screenshots and UI review in light/dark appearances
 - [ ] Installers and signed packages
 - [ ] Security review and release checklist
+
+## Native permission enforcement
+- Native snapshot API requires the locally stored grant map. Missing, malformed or false grants are denied.
+- CPU/memory, process, CPU-core, disk, network, sensor, battery, GPU, socket, service and startup collection is conditional on the matching grant.
+- Directory usage rejects native calls unless the directory-analysis grant is passed.
+- Host OS privacy prompts and sandbox access remain separate platform integration work.

@@ -320,7 +320,7 @@ function HistoryBar(props: { label: string; value: number }) {
 
 function App() {
   const permissions = signal<PermissionMap>({ ...DEFAULT_PERMISSIONS });
-  const initialSnapshot = applyPermissionPreferences(readSnapshot(), permissions());
+  const initialSnapshot = applyPermissionPreferences(readSnapshot(permissions()), permissions());
   const snapshot = signal(initialSnapshot);
   const history = signal([toResourceSample(initialSnapshot)]);
   const historyReady = signal(false);
@@ -336,7 +336,7 @@ function App() {
   const uiLanguage = signal<LanguageCode>("en");
   activeLanguage = uiLanguage();
   const page = signal("Overview");
-  Storage.getItem("systempilot.permissions.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const next = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed[definition.id] === "boolean") next[definition.id] = parsed[definition.id] as boolean; permissions.set(next); const current = applyPermissionPreferences(readSnapshot(), next); snapshot.set(current); if (next.local_history) history.set([toResourceSample(current)]); else history.set([]); } catch { permissions.set({ ...DEFAULT_PERMISSIONS }); } }).catch(() => {});
+  Storage.getItem("systempilot.permissions.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const next = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed[definition.id] === "boolean") next[definition.id] = parsed[definition.id] as boolean; permissions.set(next); const current = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(current); if (next.local_history) history.set([toResourceSample(current)]); else history.set([]); } catch { permissions.set({ ...DEFAULT_PERMISSIONS }); } }).catch(() => {});
   Storage.getItem("systempilot.resource-history.v1").then((stored) => {
     try {
       const parsed = stored ? JSON.parse(stored) as ResourceSample[] : [];

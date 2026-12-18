@@ -11,108 +11,107 @@ pub struct SystemInfo;
 
 #[module]
 impl SystemInfo {
-    /// Collect a point-in-time snapshot as JSON. This API never changes system state.
-    pub fn snapshot() -> String { snapshot_json() }
+    /// Collect a snapshot using explicit user grants. Missing or invalid grants deny access.
+    pub fn snapshot_with_permissions(permissions_json: String) -> String {
+        snapshot_json(&PermissionSet::from_json(&permissions_json))
+    }
 
-    /// Scan a user-selected directory with strict depth and entry limits.
-    pub fn directory_usage(path: String) -> String { directory_usage_json(path) }
+    /// Safe compatibility entry point: all optional capabilities denied.
+    pub fn snapshot() -> String { snapshot_json(&PermissionSet::default()) }
+
+    /// Directory scans require an explicit grant on every native call.
+    pub fn directory_usage(path: String, allowed: bool) -> String {
+        if !allowed { return serde_json::json!({"supported": true, "path": path, "error": "Permission denied: directory_analysis"}).to_string(); }
+        directory_usage_json(path)
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn snapshot_json() -> String {
+#[derive(Clone, Copy, Default)]
+struct PermissionSet {
+    system_metrics: bool, process_inventory: bool, cpu_core_inventory: bool,
+    disk_inventory: bool, network_inventory: bool, network_connection_inventory: bool,
+    temperature_sensors: bool, battery_inventory: bool, gpu_inventory: bool,
+    service_inventory: bool, startup_inventory: bool,
+}
+impl PermissionSet {
+    fn from_json(raw: &str) -> Self {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else { return Self::default(); };
+        let grant = |key: &str| v.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+        Self {
+            system_metrics: grant("system_metrics"), process_inventory: grant("process_inventory"),
+            cpu_core_inventory: grant("cpu_core_inventory"), disk_inventory: grant("disk_inventory"),
+            network_inventory: grant("network_inventory"), network_connection_inventory: grant("network_connection_inventory"),
+            temperature_sensors: grant("temperature_sensors"), battery_inventory: grant("battery_inventory"),
+            gpu_inventory: grant("gpu_inventory"), service_inventory: grant("service_inventory"),
+            startup_inventory: grant("startup_inventory"),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn snapshot_json(grants: &PermissionSet) -> String {
     use serde_json::json;
-    use sysinfo::{Components, Disks, Networks, System};
+    use sysinfo::{Components, Disks, Networks, ProcessesToUpdate, System};
+    // Avoid refresh_all: each native data source is initialized only after its grant.
+    let mut system = System::new();
+    if grants.system_metrics || grants.cpu_core_inventory { system.refresh_cpu_all(); }
+    if grants.system_metrics { system.refresh_memory(); }
+    if grants.process_inventory { system.refresh_processes(ProcessesToUpdate::All, true); }
+    let cpu_percent = if grants.system_metrics { system.global_cpu_usage().clamp(0.0, 100.0) } else { 0.0 };
+    let memory_total_bytes = if grants.system_metrics { system.total_memory() } else { 0 };
+    let memory_used_bytes = if grants.system_metrics { system.used_memory() } else { 0 };
+    let cpu_cores: Vec<_> = if grants.cpu_core_inventory { system.cpus().iter().enumerate().map(|(i,c)| json!({"index":i,"name":c.name(),"usage_percent":c.cpu_usage().clamp(0.0,100.0),"frequency_mhz":c.frequency()})).collect() } else { Vec::new() };
 
-    let mut system = System::new_all();
-    system.refresh_all();
-    let cpu_percent = system.global_cpu_usage().clamp(0.0, 100.0);
-    let memory_total_bytes = system.total_memory();
-    let memory_used_bytes = system.used_memory();
+    let disks = if grants.disk_inventory { Some(Disks::new_with_refreshed_list()) } else { None };
+    let disk_details: Vec<_> = disks.as_ref().map(|ds| ds.iter().map(|d| { let total=d.total_space(); let available=d.available_space(); json!({"name":d.name().to_string_lossy(),"mount_point":d.mount_point().to_string_lossy(),"file_system":d.file_system().to_string_lossy(),"total_bytes":total,"available_bytes":available,"used_bytes":total.saturating_sub(available)}) }).collect()).unwrap_or_default();
+    let storage_total_bytes: u64 = disks.as_ref().map(|ds| ds.iter().map(|d|d.total_space()).sum()).unwrap_or(0);
+    let storage_available_bytes: u64 = disks.as_ref().map(|ds| ds.iter().map(|d|d.available_space()).sum()).unwrap_or(0);
+    let storage_used_bytes=storage_total_bytes.saturating_sub(storage_available_bytes);
 
-    let cpu_cores: Vec<_> = system.cpus().iter().enumerate().map(|(index, cpu)| json!({
-        "index": index, "name": cpu.name(), "usage_percent": cpu.cpu_usage().clamp(0.0, 100.0),
-        "frequency_mhz": cpu.frequency()
-    })).collect();
-
-    let disks = Disks::new_with_refreshed_list();
-    let disk_details: Vec<_> = disks.iter().map(|disk| {
-        let total = disk.total_space();
-        let available = disk.available_space();
-        json!({"name": disk.name().to_string_lossy(), "mount_point": disk.mount_point().to_string_lossy(),
-            "file_system": disk.file_system().to_string_lossy(), "total_bytes": total,
-            "available_bytes": available, "used_bytes": total.saturating_sub(available)})
-    }).collect();
-    let storage_total_bytes: u64 = disks.iter().map(|d| d.total_space()).sum();
-    let storage_available_bytes: u64 = disks.iter().map(|d| d.available_space()).sum();
-    let storage_used_bytes = storage_total_bytes.saturating_sub(storage_available_bytes);
-
-    let networks = Networks::new_with_refreshed_list();
-    let network_interfaces: Vec<_> = networks.iter().map(|(name, network)| json!({
-        "name": name.to_owned(), "received_total_bytes": network.total_received(),
-        "transmitted_total_bytes": network.total_transmitted()
-    })).collect();
-
-    let components = Components::new_with_refreshed_list();
-    let sensors: Vec<_> = components.iter().map(|component| json!({
-        "label": component.label(), "temperature_celsius": component.temperature(),
-        "max_temperature_celsius": component.max()
-    })).collect();
-
-    let mut processes: Vec<_> = system.processes().iter().map(|(pid, process)| json!({
-        "pid": pid.as_u32(), "name": process.name().to_string_lossy().into_owned(),
-        "cpu_percent": process.cpu_usage(), "memory_bytes": process.memory(),
-        "status": format!("{:?}", process.status())
-    })).collect();
-    processes.sort_by(|a, b| {
-        let l = a.get("cpu_percent").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let r = b.get("cpu_percent").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        r.partial_cmp(&l).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    let networks=if grants.network_inventory {Some(Networks::new_with_refreshed_list())} else {None};
+    let network_interfaces: Vec<_>=networks.as_ref().map(|ns|ns.iter().map(|(n,v)|json!({"name":n.to_owned(),"received_total_bytes":v.total_received(),"transmitted_total_bytes":v.total_transmitted()})).collect()).unwrap_or_default();
+    let sensors: Vec<_>=if grants.temperature_sensors {Components::new_with_refreshed_list().iter().map(|c|json!({"label":c.label(),"temperature_celsius":c.temperature(),"max_temperature_celsius":c.max()})).collect()} else {Vec::new()};
+    let mut processes: Vec<_>=if grants.process_inventory {system.processes().iter().map(|(pid,p)|json!({"pid":pid.as_u32(),"name":p.name().to_string_lossy().into_owned(),"cpu_percent":p.cpu_usage(),"memory_bytes":p.memory(),"status":format!("{:?}",p.status())})).collect()} else {Vec::new()};
+    processes.sort_by(|a,b|b["cpu_percent"].as_f64().unwrap_or(0.0).partial_cmp(&a["cpu_percent"].as_f64().unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal));
     processes.truncate(40);
 
-    #[cfg(target_os = "linux")]
-    let (batteries, gpu_devices, network_connections) = linux_hardware_and_sockets();
-    #[cfg(not(target_os = "linux"))]
-    let (batteries, gpu_devices, network_connections): (Vec<serde_json::Value>, Vec<serde_json::Value>, Vec<serde_json::Value>) = (Vec::new(), Vec::new(), Vec::new());
+    #[cfg(target_os="linux")]
+    let (batteries,gpu_devices,network_connections)=linux_hardware_and_sockets(grants.battery_inventory,grants.gpu_inventory,grants.network_connection_inventory);
+    #[cfg(not(target_os="linux"))]
+    let (batteries,gpu_devices,network_connections):(Vec<serde_json::Value>,Vec<serde_json::Value>,Vec<serde_json::Value>)=(Vec::new(),Vec::new(),Vec::new());
+    #[cfg(target_os="linux")]
+    let (services,startup_entries)=linux_services_and_startup(grants.service_inventory,grants.startup_inventory);
+    #[cfg(target_os="macos")]
+    let (services,startup_entries)=macos_services_and_startup(grants.service_inventory,grants.startup_inventory);
+    #[cfg(target_os="windows")]
+    let (services,startup_entries)=windows_services_and_startup(grants.service_inventory,grants.startup_inventory);
+    #[cfg(not(any(target_os="linux",target_os="macos",target_os="windows")))]
+    let (services,startup_entries):(Vec<serde_json::Value>,Vec<serde_json::Value>)=(Vec::new(),Vec::new());
 
-    #[cfg(target_os = "linux")]
-    let (services, startup_entries) = linux_services_and_startup();
-    #[cfg(target_os = "macos")]
-    let (services, startup_entries) = macos_services_and_startup();
-    #[cfg(target_os = "windows")]
-    let (services, startup_entries) = windows_services_and_startup();
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    let (services, startup_entries): (Vec<serde_json::Value>, Vec<serde_json::Value>) = (Vec::new(), Vec::new());
-
-    json!({
-        "platform": std::env::consts::OS,
-        "hostname": System::host_name().unwrap_or_else(|| "unknown-device".to_owned()),
-        "uptime_seconds": System::uptime(), "cpu_percent": cpu_percent,
-        "memory_total_bytes": memory_total_bytes, "memory_used_bytes": memory_used_bytes,
-        "storage_total_bytes": storage_total_bytes, "storage_used_bytes": storage_used_bytes,
-        "cpu_cores": cpu_cores, "disks": disk_details, "network_interfaces": network_interfaces,
-        "temperature_sensors": sensors, "batteries": batteries, "gpu_devices": gpu_devices,
-        "network_connections": network_connections, "services": services, "startup_entries": startup_entries, "processes": processes,
-        "capabilities": {
-            "system_metrics": true, "process_inventory": !processes.is_empty(),
-            "cpu_core_inventory": !cpu_cores.is_empty(), "disk_inventory": !disk_details.is_empty(),
-            "network_inventory": !network_interfaces.is_empty(),
-            "temperature_sensors": sensors.iter().any(|s| s["temperature_celsius"].is_number()),
-            "battery_inventory": !batteries.is_empty(), "gpu_inventory": !gpu_devices.is_empty(),
-            "network_connection_inventory": !network_connections.is_empty(),
-            "service_inventory": !services.is_empty(), "startup_inventory": !startup_entries.is_empty(),
-            "process_termination": false, "service_control": false
-        }
-    }).to_string()
+    json!({"platform":std::env::consts::OS,"hostname":if grants.system_metrics {System::host_name().unwrap_or_else(||"unknown-device".to_owned())} else {"permission denied".to_owned()},
+      "uptime_seconds":if grants.system_metrics {System::uptime()} else {0},"cpu_percent":cpu_percent,
+      "memory_total_bytes":memory_total_bytes,"memory_used_bytes":memory_used_bytes,
+      "storage_total_bytes":storage_total_bytes,"storage_used_bytes":storage_used_bytes,
+      "cpu_cores":cpu_cores,"disks":disk_details,"network_interfaces":network_interfaces,
+      "temperature_sensors":sensors,"batteries":batteries,"gpu_devices":gpu_devices,
+      "network_connections":network_connections,"services":services,"startup_entries":startup_entries,"processes":processes,
+      "capabilities":{"system_metrics":grants.system_metrics,"process_inventory":grants.process_inventory&&!processes.is_empty(),
+      "cpu_core_inventory":grants.cpu_core_inventory&&!cpu_cores.is_empty(),"disk_inventory":grants.disk_inventory&&!disk_details.is_empty(),
+      "network_inventory":grants.network_inventory&&!network_interfaces.is_empty(),"temperature_sensors":grants.temperature_sensors&&sensors.iter().any(|s|s["temperature_celsius"].is_number()),
+      "battery_inventory":grants.battery_inventory&&!batteries.is_empty(),"gpu_inventory":grants.gpu_inventory&&!gpu_devices.is_empty(),
+      "network_connection_inventory":grants.network_connection_inventory&&!network_connections.is_empty(),
+      "service_inventory":grants.service_inventory&&!services.is_empty(),"startup_inventory":grants.startup_inventory&&!startup_entries.is_empty(),
+      "process_termination":false,"service_control":false}}).to_string()
 }
 
 #[cfg(target_os = "linux")]
-fn linux_hardware_and_sockets() -> (Vec<serde_json::Value>, Vec<serde_json::Value>, Vec<serde_json::Value>) {
+fn linux_hardware_and_sockets(allow_battery: bool, allow_gpu: bool, allow_connections: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
     use std::{fs, path::Path};
 
     let mut batteries = Vec::new();
-    if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
+    if allow_battery { if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
         for entry in entries.flatten() {
             let path = entry.path();
             let kind = fs::read_to_string(path.join("type")).unwrap_or_default();
@@ -124,8 +123,8 @@ fn linux_hardware_and_sockets() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
         }
     }
 
-    let mut gpu_devices = Vec::new();
-    if let Ok(entries) = fs::read_dir("/sys/class/drm") {
+    }\n    let mut gpu_devices = Vec::new();
+    if allow_gpu { if let Ok(entries) = fs::read_dir("/sys/class/drm") {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if !name.starts_with("card") || name.contains('-') || !name[4..].chars().all(|c| c.is_ascii_digit()) { continue; }
@@ -138,7 +137,7 @@ fn linux_hardware_and_sockets() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
         }
     }
 
-    fn endpoint(value: &str, ipv6: bool) -> String {
+    }\n    fn endpoint(value: &str, ipv6: bool) -> String {
         let mut parts = value.split(':');
         let address = parts.next().unwrap_or("");
         let port = parts.next().unwrap_or("");
@@ -149,7 +148,7 @@ fn linux_hardware_and_sockets() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
         format!("{}:{}", ip, port)
     }
     let mut connections = Vec::new();
-    for (file, protocol, ipv6) in [("/proc/net/tcp", "tcp", false), ("/proc/net/tcp6", "tcp", true),
+    if allow_connections { for (file, protocol, ipv6) in [("/proc/net/tcp", "tcp", false), ("/proc/net/tcp6", "tcp", true),
         ("/proc/net/udp", "udp", false), ("/proc/net/udp6", "udp", true)] {
         let Ok(contents) = fs::read_to_string(file) else { continue; };
         for line in contents.lines().skip(1).take(200usize.saturating_sub(connections.len())) {
@@ -161,15 +160,15 @@ fn linux_hardware_and_sockets() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
                 "remote_address": endpoint(fields[2], ipv6), "state": state}));
         }
     }
-    (batteries, gpu_devices, connections)
+    }\n    (batteries, gpu_devices, connections)
 }
 
 
 #[cfg(target_os = "linux")]
-fn linux_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+fn linux_services_and_startup(allow_services: bool, allow_startup: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
     use std::{collections::BTreeSet, fs, path::PathBuf};
-    let mut service_paths = BTreeSet::new();
+if allow_services {\n    let mut service_paths = BTreeSet::new();
     for root in ["/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system", "/run/systemd/system"] {
         if let Ok(entries) = fs::read_dir(root) {
             for entry in entries.flatten().take(1000) {
@@ -183,7 +182,7 @@ fn linux_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
         "source": path.to_string_lossy(),
         "state": "Unit file present; runtime state not queried"
     })).collect();
-    let mut startup = Vec::new();
+\n}if allow_startup {\n    let mut startup = Vec::new();
     let mut roots = Vec::new();
     if let Some(home) = std::env::var_os("HOME") { roots.push((PathBuf::from(home).join(".config/autostart"), "user")); }
     roots.push((PathBuf::from("/etc/xdg/autostart"), "system"));
@@ -203,16 +202,16 @@ fn linux_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
             }
         }
     }
-    (services, startup)
+\n}    (services, startup)
 }
 
 
 #[cfg(target_os = "macos")]
-fn macos_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+fn macos_services_and_startup(allow_services: bool, allow_startup: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
     use std::{collections::HashMap, fs, path::PathBuf, process::Command};
 
-    // launchctl list is an inspection-only query; no bootstrap/kickstart/enable calls are made.
+if allow_services {\n    // launchctl list is an inspection-only query; no bootstrap/kickstart/enable calls are made.
     let output = Command::new("launchctl").arg("list").output().ok();
     let mut loaded = HashMap::<String, String>::new();
     if let Some(output) = output.filter(|o| o.status.success()) {
@@ -235,7 +234,7 @@ fn macos_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
     if let Some(home) = std::env::var_os("HOME") {
         roots.push((PathBuf::from(home).join("Library/LaunchAgents"), "user agent"));
     }
-    let mut startup = Vec::new();
+\n}if allow_startup {\n    let mut startup = Vec::new();
     for (root, scope) in roots {
         if let Ok(entries) = fs::read_dir(&root) {
             for entry in entries.flatten().take(500usize.saturating_sub(startup.len())) {
@@ -255,15 +254,15 @@ fn macos_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
             }
         }
     }
-    (services, startup)
+\n}    (services, startup)
 }
 
 #[cfg(target_os = "windows")]
-fn windows_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+fn windows_services_and_startup(allow_services: bool, allow_startup: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
     use std::process::Command;
 
-    // sc query and reg query only read the service manager and Run-key configuration.
+if allow_services {\n    // sc query and reg query only read the service manager and Run-key configuration.
     let mut services = Vec::new();
     if let Ok(output) = Command::new("sc.exe").args(["query", "type=", "service", "state=", "all"]).output() {
         if output.status.success() {
@@ -290,7 +289,7 @@ fn windows_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Va
     }
     services.truncate(500);
 
-    let mut startup = Vec::new();
+\n}if allow_startup {\n    let mut startup = Vec::new();
     for key in [
         "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
         "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
@@ -309,7 +308,7 @@ fn windows_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Va
             }
         }
     }
-    (services, startup)
+\n}    (services, startup)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
