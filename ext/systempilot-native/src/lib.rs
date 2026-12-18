@@ -308,7 +308,7 @@ mod tests {
     use super::*;
     #[test]
     fn snapshot_is_valid_json_and_declares_read_only_capabilities() {
-        let value: serde_json::Value = serde_json::from_str(&snapshot_json()).expect("valid JSON");
+        let value: serde_json::Value = serde_json::from_str(&snapshot_json(&PermissionSet::default())).expect("valid JSON");
         assert!(value.get("platform").is_some());
         assert_eq!(value["capabilities"]["process_termination"], false);
         assert_eq!(value["capabilities"]["service_control"], false);
@@ -319,7 +319,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn native_snapshot_has_resource_and_inventory_fields() {
-        let value: serde_json::Value = serde_json::from_str(&snapshot_json()).expect("valid JSON");
+        let value: serde_json::Value = serde_json::from_str(&snapshot_json(&PermissionSet::default())).expect("valid JSON");
         for field in ["cpu_percent", "memory_total_bytes", "processes", "cpu_cores", "disks",
             "network_interfaces", "temperature_sensors", "batteries", "gpu_devices", "network_connections", "services", "startup_entries"] {
             assert!(value.get(field).is_some(), "missing {field}");
