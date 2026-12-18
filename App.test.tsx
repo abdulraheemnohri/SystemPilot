@@ -63,3 +63,13 @@ test("settings exposes opt-in automatic refresh intervals", async () => {
   await app.press("Off");
   expect(app.texts()).toContain("Automatic refresh is off");
 });
+
+
+test("history screen renders resource trend charts", async () => {
+  const app = await open("./App.tsx");
+  await app.press("History");
+  expect(app.texts()).toContain("Resource trends · last 12 samples");
+  expect(app.texts()).toContain("CPU");
+  expect(app.texts()).toContain("Memory");
+  expect(app.texts()).toContain("Storage");
+});

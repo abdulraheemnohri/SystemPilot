@@ -380,7 +380,7 @@ function App() {
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
                 <View style={{ gap: 4 }}>
                   <Text class="font-semibold text-foreground">Resource sample history</Text>
-                  <Text class="text-xs text-muted-foreground">Up to 30 resource samples, saved locally on this device. Sampling is manual; no background polling.</Text>
+                  <Text class="text-xs text-muted-foreground">Up to 30 resource samples, saved locally on this device. Samples are recorded by manual refresh or your selected automatic interval.</Text>
                   <Text class="text-xs text-muted-foreground">{historyStatus()}</Text>
                 </View>
                 <View class="flex-row flex-wrap gap-2">
@@ -391,6 +391,45 @@ function App() {
                   <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
                     <Text class="text-xs text-muted-foreground">Window</Text>
                     <Text class="text-xl font-semibold text-foreground">30 max</Text>
+                  </View>
+                </View>
+                <View class="rounded-xl border border-border bg-muted p-3" style={{ gap: 12 }}>
+                  <View style={{ gap: 3 }}>
+                    <Text class="font-semibold text-foreground">Resource trends · last 12 samples</Text>
+                    <Text class="text-xs text-muted-foreground">Each bar represents one saved sample. Bar height is percentage utilization.</Text>
+                  </View>
+                  <View style={{ gap: 5 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-xs font-semibold text-foreground">CPU</Text>
+                      <Text class="text-xs text-muted-foreground">{history().length ? history()[history().length - 1].cpu_percent.toFixed(1) + "% latest" : "No data"}</Text>
+                    </View>
+                    <View class="flex-row items-end" style={{ height: 76, gap: 4 }}>
+                      <Each of={history().slice(-12)}>{(sample) => (
+                        <View class="flex-1 rounded-t bg-primary" style={{ height: Math.max(3, Math.min(100, sample().cpu_percent) * 0.7) }} />
+                      )}</Each>
+                    </View>
+                  </View>
+                  <View style={{ gap: 5 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-xs font-semibold text-foreground">Memory</Text>
+                      <Text class="text-xs text-muted-foreground">{history().length ? history()[history().length - 1].memory_percent.toFixed(1) + "% latest" : "No data"}</Text>
+                    </View>
+                    <View class="flex-row items-end" style={{ height: 76, gap: 4 }}>
+                      <Each of={history().slice(-12)}>{(sample) => (
+                        <View class="flex-1 rounded-t bg-primary/70" style={{ height: Math.max(3, Math.min(100, sample().memory_percent) * 0.7) }} />
+                      )}</Each>
+                    </View>
+                  </View>
+                  <View style={{ gap: 5 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-xs font-semibold text-foreground">Storage</Text>
+                      <Text class="text-xs text-muted-foreground">{history().length ? history()[history().length - 1].storage_percent.toFixed(1) + "% latest" : "No data"}</Text>
+                    </View>
+                    <View class="flex-row items-end" style={{ height: 76, gap: 4 }}>
+                      <Each of={history().slice(-12)}>{(sample) => (
+                        <View class="flex-1 rounded-t bg-primary/40" style={{ height: Math.max(3, Math.min(100, sample().storage_percent) * 0.7) }} />
+                      )}</Each>
+                    </View>
                   </View>
                 </View>
                 <Each of={history().slice().reverse()}>{(sample) => (
