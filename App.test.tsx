@@ -175,7 +175,7 @@ test("Urdu language selection translates primary screens and settings controls",
 test("permissions are user-controlled, denied by default and reversible", async () => {
   const app = await open("./App.tsx");
   await app.press("Settings");
-  expect(app.texts()).toContain("User permissions");
+  expect(app.texts()).toContain("Permission Center");
   expect(app.texts()).toContain("0 of 16 permissions granted");
   expect(app.texts()).toContain("OS authorization: Not checked");
   expect(app.texts()).toContain("Platform permission availability");
