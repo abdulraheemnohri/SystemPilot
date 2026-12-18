@@ -457,21 +457,33 @@ fn linux_accelerator_inventory() -> Vec<serde_json::Value> {
 }
 
 
+
+#[cfg(any(target_os = "windows", test))]
+fn windows_hardware_query_script(allow_battery: bool, allow_gpu: bool) -> String {
+    let battery_query = if allow_battery {
+        r#"$batteries = @(Get-CimInstance -ClassName Win32_Battery | ForEach-Object {
+  [pscustomobject]@{ name=$_.Name; capacity_percent=$_.EstimatedChargeRemaining; status=$(if ($_.BatteryStatus -eq 3) {'Fully charged'} elseif ($_.BatteryStatus -ge 6 -and $_.BatteryStatus -le 9) {'Charging'} else {'Unknown'}) }
+})"#
+    } else { "$batteries = @()" };
+    let gpu_query = if allow_gpu {
+        r#"$gpus = @(Get-CimInstance -ClassName Win32_VideoController | ForEach-Object {
+  [pscustomobject]@{ name=$_.Name; vendor=$_.AdapterCompatibility; pnp_id=$_.PNPDeviceID; vram_bytes=$_.AdapterRAM; driver_version=$_.DriverVersion }
+})"#
+    } else { "$gpus = @()" };
+    format!(r#"
+$ErrorActionPreference = 'SilentlyContinue'
+{battery_query}
+{gpu_query}
+[pscustomobject]@{{ batteries=$batteries; gpus=$gpus }} | ConvertTo-Json -Depth 4 -Compress
+"#)
+}
+
 #[cfg(target_os = "windows")]
 fn windows_hardware_inventory(allow_battery: bool, allow_gpu: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::Value;
     use std::process::Command;
     if !allow_battery && !allow_gpu { return (Vec::new(), Vec::new()); }
-    let script = r#"
-$ErrorActionPreference = 'SilentlyContinue'
-$batteries = @(Get-CimInstance -ClassName Win32_Battery | ForEach-Object {
-  [pscustomobject]@{ name=$_.Name; capacity_percent=$_.EstimatedChargeRemaining; status=$(if ($_.BatteryStatus -eq 2) {'Charging'} elseif ($_.BatteryStatus -eq 3) {'Fully charged'} elseif ($_.BatteryStatus -eq 1) {'Discharging'} else {'Unknown'}) }
-})
-$gpus = @(Get-CimInstance -ClassName Win32_VideoController | ForEach-Object {
-  [pscustomobject]@{ name=$_.Name; vendor=$_.AdapterCompatibility; pnp_id=$_.PNPDeviceID; vram_bytes=$_.AdapterRAM; driver_version=$_.DriverVersion }
-})
-[pscustomobject]@{ batteries=$batteries; gpus=$gpus } | ConvertTo-Json -Depth 4 -Compress
-"#;
+    let script = windows_hardware_query_script(allow_battery, allow_gpu);
     let output = match Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", script]).output() {
         Ok(output) if output.status.success() => output,
         _ => return (Vec::new(), Vec::new()),
@@ -811,6 +823,20 @@ mod tests {
         for field in ["batteries", "gpu_devices", "accelerator_devices", "accelerator_inventory_status", "network_connections", "services", "startup_entries"] {
             assert!(value.get(field).is_some(), "missing {field}");
         }
+    }
+
+
+    #[test]
+    fn windows_hardware_queries_are_individually_permission_gated() {
+        let neither = windows_hardware_query_script(false, false);
+        assert!(!neither.contains("Win32_Battery"));
+        assert!(!neither.contains("Win32_VideoController"));
+        let battery_only = windows_hardware_query_script(true, false);
+        assert!(battery_only.contains("Win32_Battery"));
+        assert!(!battery_only.contains("Win32_VideoController"));
+        let gpu_only = windows_hardware_query_script(false, true);
+        assert!(!gpu_only.contains("Win32_Battery"));
+        assert!(gpu_only.contains("Win32_VideoController"));
     }
 
     #[test]

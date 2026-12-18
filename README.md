@@ -130,3 +130,6 @@ On Android, SystemPilot reads SoC identity properties only and may infer integra
 ## Windows and macOS hardware inventory
 
 Windows uses read-only WMI/CIM metadata for battery charge/state and display adapters. macOS uses `pmset -g batt` and `system_profiler SPDisplaysDataType -json` for battery and display-adapter metadata. Each inventory is gated by its own permission grant. VRAM may be unavailable on Windows providers or integrated graphics. Neither adapter reports GPU utilization or changes system settings.
+
+
+Windows hardware inventory runs only the WMI query permitted by the corresponding app-level grant. Denying battery access omits the battery query entirely; denying GPU access omits the display-adapter query entirely.

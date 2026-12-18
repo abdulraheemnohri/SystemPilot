@@ -114,3 +114,6 @@ The current iOS Rust cross-check compiles the platform-neutral fallback adapter 
 - macOS battery inventory parses the read-only `pmset -g batt` output for percentage and charging state.
 - macOS GPU inventory parses `system_profiler SPDisplaysDataType -json` for display adapter identity and VRAM where exposed.
 - Battery and GPU collection are independently gated by their existing app grants. These adapters never install drivers, change power settings or launch workloads.
+
+
+Windows hardware query construction includes only the WMI classes authorized by the corresponding app grant. If battery inventory is denied, the PowerShell script contains no Win32_Battery query; if GPU inventory is denied, it contains no Win32_VideoController query. This is enforced before process launch and covered by unit tests. The script is static apart from selecting these fixed query fragments; no user-supplied path or command is interpolated.
