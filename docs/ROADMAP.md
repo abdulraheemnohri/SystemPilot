@@ -48,13 +48,13 @@
 - [x] Destructive capabilities are not grantable
 - [x] Permission Center explains app consent versus OS authorization
 - [x] Platform limitation guidance for Android, iOS, Windows, macOS, Linux, Web, GPUI and TUI
-- [ ] Implement actual Android runtime permission and Storage Access Framework adapters
-- [ ] Implement iOS privacy usage descriptions and supported entitlement/status reporting
-- [ ] Implement macOS TCC status/request integration where public APIs permit
-- [ ] Implement Windows token/UAC and registry/service access status reporting
-- [ ] Implement Linux UID/capability and procfs/sysfs access diagnostics
-- [ ] Add OS permission status model: granted, denied, restricted, not_required, unsupported, not_checked, error
-- [ ] Add per-platform permission integration tests on physical/emulated targets
+- [ ] Implement actual Android runtime permission and Storage Access Framework adapters (requires NSH Android Activity bridge)
+- [ ] Implement iOS privacy usage descriptions and supported entitlement/status reporting (requires Xcode target configuration)
+- [ ] Implement macOS TCC status/request integration through app-specific public APIs (requires signed app target and entitlement configuration)
+- [x] Read-only Windows token-integrity reporting; per-key registry access remains unchecked
+- [x] Read-only Linux effective UID, capability-mask and procfs/sysfs readability diagnostics
+- [x] Add versioned OS diagnostic schema and status vocabulary: granted, denied, restricted, not_required, unsupported, not_checked, error
+- [ ] Add Android/iOS/macOS permission integration tests on physical/emulated targets
 - [ ] Add revocation tests proving collectors stop reading protected sources
 
 ## Milestone 5 — Release engineering
@@ -71,3 +71,13 @@
 - Directory scans require an explicit grant on every native call.
 - No automatic privilege escalation, process termination, service mutation, startup mutation, firewall mutation or remote telemetry upload.
 - Unsupported platform capabilities are reported honestly, never simulated.
+
+
+## Permission diagnostics implementation update
+
+- [x] Versioned, read-only OS permission diagnostic payload included in native snapshots.
+- [x] Linux effective UID, effective capability mask, procfs and sysfs readability checks.
+- [x] Windows token integrity inspection without elevation.
+- [x] macOS TCC explicitly remains not_checked rather than reading private TCC databases.
+- [x] Android/iOS sandbox status disclosed; runtime permission and file-picker APIs remain not_checked until platform UI bridges are added.
+- [x] Web host permission diagnostics explicitly unsupported.

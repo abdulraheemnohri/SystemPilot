@@ -184,3 +184,11 @@ test("permissions are user-controlled, denied by default and reversible", async 
   expect(app.texts()).toContain("1 of 16 permissions granted");
   expect(app.texts()).toContain("Never grantable");
 });
+
+test("permission center shows read-only OS diagnostics separately from app consent", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  expect(app.texts()).toContain("Operating-system diagnostics");
+  expect(app.texts()).toContain("read only");
+  expect(app.texts()).toContain("A diagnostic status is not a grant");
+});

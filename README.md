@@ -104,3 +104,8 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 All 16 optional app capabilities start denied on a fresh installation. The Settings page provides individual grant/revoke controls and stores the permission profile locally; settings backup can include this profile when clipboard access is enabled by the user. These controls are app-level consent preferences, not substitutes for OS permissions. Native platform adapters must still obey Android/iOS sandbox and runtime permissions, macOS privacy controls, Windows account/UAC boundaries and Linux file/device permissions. The Permission Center exposes each app-consent setting and clearly labels OS authorization as not checked. Native collection-boundary enforcement is implemented; per-OS permission request/status adapters remain explicit roadmap work.
 
 The following operations are not grantable: process termination; service start, stop, enable or disable; startup modification; firewall mutation; automatic elevation; or remote telemetry upload. Windows service-state inventory uses read-only Service Control Manager queries. No startup registry values are changed.
+
+
+## Operating-system permission diagnostics
+
+Native snapshots expose a versioned, read-only permission diagnostic payload. Linux reports effective UID/capability and procfs/sysfs readability. Windows reports token integrity using read-only token-group inspection. macOS TCC, Android runtime permissions, iOS privacy authorization and Android/iOS document-picker grants remain explicitly not_checked until their native UI/framework bridges are integrated. Web reports host permission diagnostics as unsupported. These diagnostics never request access or elevate the process.

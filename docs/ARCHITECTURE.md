@@ -74,3 +74,17 @@ SystemPilot keeps an app-level permission profile in local device storage. Every
 App-level consent is not an OS permission grant. Each native adapter must separately use the host platform's documented permission and sandbox APIs and report granted, denied, restricted, or unavailable states without requesting elevation. Android runtime permissions, iOS privacy entitlements, macOS TCC prompts, Windows account/UAC boundaries, and Linux file/device permissions are platform-owned. A generic toggle must never claim to grant these OS permissions.
 
 The following actions remain hard-disabled regardless of user preference: process termination, service start/stop/enable/disable, startup entry creation/edit/removal, firewall mutation, privilege escalation, and remote telemetry upload. Windows service state is obtained only through read-only Service Control Manager queries; startup entries are inventory-only.
+
+
+## Read-only OS permission diagnostics
+
+The native snapshot includes a versioned permission diagnostic payload using schema systempilot.permission-diagnostics.v1. Status values use the documented vocabulary: granted, denied, restricted, not_required, unsupported, not_checked and error.
+
+- Linux reads the current process effective UID and CapEff from /proc/self/status and checks whether procfs and sysfs roots can be enumerated. It does not infer access to arbitrary files from these checks.
+- Windows uses the read-only whoami /groups command to report token integrity (low, medium, high or system). This is not a guarantee of access to a specific registry key or service.
+- macOS reports the effective UID. TCC authorization remains not_checked; reading the TCC database is not a supported substitute for app-specific public authorization APIs.
+- Android reports that the application sandbox is OS-enforced; runtime permissions and Storage Access Framework grants remain not_checked until an Android Activity bridge is present.
+- iOS reports that the application sandbox is OS-enforced; privacy authorization and security-scoped file access remain not_checked until native framework integration is present.
+- Web reports host permission diagnostics as unsupported.
+
+Diagnostics never launch permission prompts, elevate, write system settings, or change the effective user.

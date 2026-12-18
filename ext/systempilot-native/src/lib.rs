@@ -49,10 +49,61 @@ impl PermissionSet {
     }
 }
 
+
+#[cfg(target_os = "linux")]
+fn permission_diagnostics_json() -> serde_json::Value {
+    use std::fs;
+    let procfs = fs::read_to_string("/proc/self/status");
+    let proc_status = if procfs.is_ok() { "granted" } else { "denied" };
+    let (uid, effective_capabilities) = procfs.as_ref().map(|raw| {
+        let uid = raw.lines().find(|line| line.starts_with("Uid:")).and_then(|line| line.split_whitespace().nth(2)).unwrap_or("unknown").to_owned();
+        let caps = raw.lines().find(|line| line.starts_with("CapEff:")).and_then(|line| line.split_whitespace().nth(1)).unwrap_or("unknown").to_owned();
+        (uid, caps)
+    }).unwrap_or_else(|_| ("unknown".to_owned(), "unknown".to_owned()));
+    let sysfs = if fs::read_dir("/sys").is_ok() { "granted" } else { "denied" };
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"linux","account":{"effective_uid":uid,"is_root":uid=="0","effective_capabilities_hex":effective_capabilities},"checks":{"procfs":{"status":proc_status,"detail":"Read-only access to /proc/self/status"},"sysfs":{"status":sysfs,"detail":"Read-only access to /sys"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"},"runtime_permissions":{"status":"not_required","detail":"Linux process access is governed by UID, capabilities, namespaces and filesystem permissions"}},"limitations":["These checks do not enumerate every path-specific ACL or mount restriction.","No privileged access is requested."]})
+}
+
+#[cfg(target_os = "windows")]
+fn permission_diagnostics_json() -> serde_json::Value {
+    use std::process::Command;
+    let groups = Command::new("whoami.exe").args(["/groups"]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let integrity = groups.as_ref().map(|s| if s.contains("S-1-16-16384") {"system"} else if s.contains("S-1-16-12288") {"high"} else if s.contains("S-1-16-8192") {"medium"} else if s.contains("S-1-16-4096") {"low"} else {"unknown"}).unwrap_or("unknown");
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"windows","account":{"token_integrity":integrity,"elevated":integrity=="high"||integrity=="system"},"checks":{"token_inspection":{"status":if integrity=="unknown" {"error"} else {"granted"},"detail":"Read-only whoami token-group inspection"},"registry_access":{"status":"not_checked","detail":"Each registry hive and key must be checked independently"},"uac":{"status":"not_checked","detail":"Token integrity is reported; no UAC prompt or elevation is attempted"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"}},"limitations":["Token integrity does not guarantee access to every resource.","No administrator elevation is requested."]})
+}
+
+#[cfg(target_os = "macos")]
+fn permission_diagnostics_json() -> serde_json::Value {
+    use std::process::Command;
+    let uid = Command::new("id").arg("-u").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_else(|| "unknown".to_owned());
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"macos","account":{"effective_uid":uid,"is_root":uid=="0"},"checks":{"tcc":{"status":"not_checked","detail":"TCC authorization requires app-specific public API integration"},"filesystem_access":{"status":"not_checked","detail":"Access depends on selected path and sandbox/bookmark scope"},"directory_access":{"status":"not_checked","detail":"Checked only after the user selects a directory"}},"limitations":["TCC database contents are not queried.","No privacy prompt or privilege escalation is triggered."]})
+}
+
+#[cfg(target_os = "android")]
+fn permission_diagnostics_json() -> serde_json::Value {
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"android","account":{"sandboxed":true},"checks":{"runtime_permissions":{"status":"not_checked","detail":"Requires an Android Activity and permission-result bridge"},"storage_access_framework":{"status":"not_checked","detail":"Requires document-picker integration and persisted URI grants"},"app_sandbox":{"status":"granted","detail":"Android application sandbox is enforced by the OS"}},"limitations":["The Rust adapter cannot launch Android permission prompts by itself.","No permissions are requested by this diagnostic."]})
+}
+
+#[cfg(target_os = "ios")]
+fn permission_diagnostics_json() -> serde_json::Value {
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"ios","account":{"sandboxed":true},"checks":{"privacy_authorizations":{"status":"not_checked","detail":"Requires iOS native framework authorization APIs"},"file_access":{"status":"not_checked","detail":"Requires document picker and security-scoped resource integration"},"app_sandbox":{"status":"granted","detail":"iOS application sandbox is enforced by the OS"}},"limitations":["The Rust adapter cannot request iOS privacy permissions by itself.","No permissions are requested by this diagnostic."]})
+}
+
+#[cfg(target_arch = "wasm32")]
+fn permission_diagnostics_json() -> serde_json::Value {
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"web","checks":{"host_permissions":{"status":"unsupported","detail":"Browser sandbox does not expose arbitrary host OS permissions"}},"limitations":["Browser APIs cannot inspect native process, service, registry or TCC permissions."]})
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(any(target_os="linux",target_os="windows",target_os="macos",target_os="android",target_os="ios"))))]
+fn permission_diagnostics_json() -> serde_json::Value {
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":std::env::consts::OS,"checks":{"host_permissions":{"status":"unsupported","detail":"No platform-specific permission diagnostic adapter is available"}}})
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn snapshot_json(grants: &PermissionSet) -> String {
     use serde_json::json;
     use sysinfo::{Components, Disks, Networks, ProcessesToUpdate, System};
+    let permission_diagnostics = permission_diagnostics_json();
     // Avoid refresh_all: each native data source is initialized only after its grant.
     let mut system = System::new();
     if grants.system_metrics || grants.cpu_core_inventory { system.refresh_cpu_all(); }
@@ -95,7 +146,7 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "storage_total_bytes":storage_total_bytes,"storage_used_bytes":storage_used_bytes,
       "cpu_cores":cpu_cores,"disks":disk_details,"network_interfaces":network_interfaces,
       "temperature_sensors":sensors,"batteries":batteries,"gpu_devices":gpu_devices,
-      "network_connections":network_connections,"services":services,"startup_entries":startup_entries,"processes":processes,
+      "network_connections":network_connections,"services":services,"startup_entries":startup_entries,"processes":processes,"permission_diagnostics":permission_diagnostics,
       "capabilities":{"system_metrics":grants.system_metrics,"process_inventory":grants.process_inventory&&!processes.is_empty(),
       "cpu_core_inventory":grants.cpu_core_inventory&&!cpu_cores.is_empty(),"disk_inventory":grants.disk_inventory&&!disk_details.is_empty(),
       "network_inventory":grants.network_inventory&&!network_interfaces.is_empty(),"temperature_sensors":grants.temperature_sensors&&sensors.iter().any(|s|s["temperature_celsius"].is_number()),
@@ -294,7 +345,7 @@ fn snapshot_json(_grants: &PermissionSet) -> String {
         "cpu_percent": 0, "memory_total_bytes": 0, "memory_used_bytes": 0,
         "storage_total_bytes": 0, "storage_used_bytes": 0, "cpu_cores": [], "disks": [],
         "network_interfaces": [], "temperature_sensors": [], "batteries": [],
-        "gpu_devices": [], "network_connections": [], "services": [], "startup_entries": [], "processes": [],
+        "gpu_devices": [], "network_connections": [], "services": [], "startup_entries": [], "processes": [], "permission_diagnostics":permission_diagnostics_json(),
         "capabilities": {"system_metrics": false, "process_inventory": false, "cpu_core_inventory": false,
             "disk_inventory": false, "network_inventory": false, "temperature_sensors": false,
             "battery_inventory": false, "gpu_inventory": false, "network_connection_inventory": false,
@@ -310,6 +361,7 @@ mod tests {
     fn snapshot_is_valid_json_and_declares_read_only_capabilities() {
         let value: serde_json::Value = serde_json::from_str(&snapshot_json(&PermissionSet::default())).expect("valid JSON");
         assert!(value.get("platform").is_some());
+        assert!(value.get("permission_diagnostics").is_some());
         assert_eq!(value["capabilities"]["process_termination"], false);
         assert_eq!(value["capabilities"]["service_control"], false);
         for field in ["batteries", "gpu_devices", "network_connections", "services", "startup_entries"] {
@@ -380,5 +432,17 @@ mod permission_tests {
         assert_eq!(value["network_interfaces"].as_array().unwrap().len(), 0);
         assert_eq!(value["capabilities"]["process_termination"], false);
         assert_eq!(value["capabilities"]["service_control"], false);
+    }
+}
+
+#[cfg(test)]
+mod diagnostics_tests {
+    use super::*;
+    #[test]
+    fn permission_diagnostics_follow_versioned_schema() {
+        let value = permission_diagnostics_json();
+        assert_eq!(value["schema"], "systempilot.permission-diagnostics.v1");
+        assert!(value["platform"].is_string());
+        assert!(value["checks"].is_object());
     }
 }

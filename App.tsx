@@ -145,6 +145,7 @@ type Snapshot = {
   services: ServiceRow[];
   startup_entries: StartupRow[];
   processes: ProcessRow[];
+  permission_diagnostics: { schema?: string; platform?: string; account?: Record<string, unknown>; checks?: Record<string, { status?: string; detail?: string }>; limitations?: string[] };
   capabilities: {
     system_metrics: boolean;
     process_inventory: boolean;
@@ -185,6 +186,7 @@ function readSnapshot(grants: PermissionMap): Snapshot {
       services: [],
       startup_entries: [],
       processes: [],
+      permission_diagnostics: { schema: "systempilot.permission-diagnostics.v1", platform: "unknown", checks: { host_permissions: { status: "error", detail: "Native diagnostics unavailable" } } },
       capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false, battery_inventory: false, gpu_inventory: false, network_connection_inventory: false, service_inventory: false, startup_inventory: false }
     };
   }
@@ -808,7 +810,21 @@ function App() {
                 <View style={{ gap: 10 }}>
                   <Text class="font-semibold text-foreground">Permission Center</Text>
                   <Text class="text-xs text-muted-foreground">{PERMISSION_DEFINITIONS.filter((item) => permissions()[item.id]).length} of {PERMISSION_DEFINITIONS.length} permissions granted · all optional permissions default to denied.</Text>
-                  <Text class="text-xs text-muted-foreground">Current runtime: {snapshot().platform}. These switches are SystemPilot app-consent settings only. OS-level authorization is separate and is not queried or granted by this build; status: Not checked.</Text>
+                  <Text class="text-xs text-muted-foreground">Current runtime: {snapshot().platform}. These switches are SystemPilot app-consent settings only. OS authorization is reported separately below; no diagnostic requests permissions or elevates the process.</Text>
+                  <View class="rounded-xl border border-border p-3" style={{ gap: 6 }}>
+                    <Text class="text-sm font-semibold text-foreground">Operating-system diagnostics · read only</Text>
+                    <Text class="text-xs text-muted-foreground">Schema: {snapshot().permission_diagnostics?.schema || "unavailable"} · Platform: {snapshot().permission_diagnostics?.platform || snapshot().platform}</Text>
+                    {Object.entries(snapshot().permission_diagnostics?.checks || {}).map(([name, check]) => (
+                      <View class="flex-row items-start justify-between" style={{ gap: 8 }}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text class="text-xs font-semibold text-foreground">{name.replaceAll("_", " ")}</Text>
+                          <Text class="text-xs text-muted-foreground">{check.detail || "No detail supplied"}</Text>
+                        </View>
+                        <Text class="text-xs font-semibold text-foreground">{check.status || "not_checked"}</Text>
+                      </View>
+                    ))}
+                    {(snapshot().permission_diagnostics?.limitations || []).map((item) => <Text class="text-xs text-muted-foreground">• {item}</Text>)}
+                  </View>
                   {PERMISSION_DEFINITIONS.map((definition) => (
                     <View class="rounded-xl border border-border p-3" style={{ gap: 6 }}>
                       <View class="flex-row items-center justify-between">
@@ -824,8 +840,8 @@ function App() {
                     </View>
                   ))}
                   <Text class="font-semibold text-foreground">Platform permission availability</Text>
-                  <Text class="text-xs text-muted-foreground">Android: OS runtime permissions and scoped storage must be handled by Android adapters. iOS: sandbox and entitlements restrict system inventory. Windows: account and UAC boundaries apply. macOS: TCC privacy controls may apply. Linux: user, procfs, sysfs and filesystem permissions apply. Web: browser sandbox prevents arbitrary host inspection. GPUI/TUI: inherit the host adapter and its limits.</Text>
-                  <Text class="text-xs text-muted-foreground">OS prompts/status adapters are not yet implemented. SystemPilot never requests root, administrator elevation, jailbreak access or changes to OS security settings.</Text>
+                  <Text class="text-xs text-muted-foreground">Linux reports effective UID, capability mask and procfs/sysfs readability. Windows reports current token integrity. Android/iOS runtime prompts and file-picker grants still require native UI bridges; macOS TCC requires app-specific public authorization APIs. Web remains sandboxed. GPUI/TUI inherit the host adapter.</Text>
+                  <Text class="text-xs text-muted-foreground">A diagnostic status is not a grant. SystemPilot never requests root, administrator elevation, jailbreak access or changes to OS security settings.</Text>
                   <Text class="font-semibold text-foreground">Never grantable</Text>
                   <Text class="text-xs text-muted-foreground">Process termination · service start/stop/enable/disable · startup modification · firewall mutation · automatic elevation · remote telemetry upload.</Text>
                 </View>
