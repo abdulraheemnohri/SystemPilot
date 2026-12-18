@@ -14,6 +14,7 @@
 - [x] Opt-in 5/15/30-second refresh cadence with cancellation and lifecycle-aware pause/resume
 - [x] Persistent on-device resource sample history (manual capture, last 30 samples)
 - [x] Local CPU, memory and storage trend charts (last 12 of up to 30 saved samples) with persistent storage
+- [x] Clear local resource history with persistence
 - [x] CPU core inventory and frequencies
 - [x] Temperature sensor inventory (best-effort OS sensor API)
 - [x] Network interfaces and cumulative traffic counters
@@ -34,7 +35,7 @@
 ## Milestone 3 — Automation and extensibility
 - [ ] Local scheduler and rules engine
 - [ ] Signed plugin manifests and capability declarations
-- [ ] Import/export of settings
+- [ ] Import/export of settings and resource-history export
 - [ ] Accessibility, keyboard shortcuts and localization
 
 ## Milestone 4 — Release

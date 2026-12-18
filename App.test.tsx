@@ -73,3 +73,12 @@ test("history screen renders resource trend charts", async () => {
   expect(app.texts()).toContain("Memory");
   expect(app.texts()).toContain("Storage");
 });
+
+
+test("history can be cleared and reports an empty state", async () => {
+  const app = await open("./App.tsx");
+  await app.press("History");
+  await app.press("Clear history");
+  expect(app.texts()).toContain("History cleared on this device");
+  expect(app.texts()).toContain("0");
+});

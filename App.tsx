@@ -196,6 +196,15 @@ function App() {
       });
     }
   };
+  const clearHistory = () => {
+    const empty: ResourceSample[] = [];
+    history.set(empty);
+    Storage.setItem("systempilot.resource-history.v1", JSON.stringify(empty)).then(() => {
+      historyStatus.set("History cleared on this device");
+    }).catch(() => {
+      historyStatus.set("History cleared for this session; device storage could not be updated");
+    });
+  };
   const autoRefreshSeconds = signal(0);
   const setAutoRefresh = (seconds: number) => {
     const safeSeconds = [0, 5, 15, 30].includes(seconds) ? seconds : 0;
@@ -439,9 +448,14 @@ function App() {
                     <HistoryBar label="Storage" value={sample().storage_percent} />
                   </View>
                 )}</Each>
-                <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
-                  <Text class="font-semibold text-primary-foreground">Record sample</Text>
-                </BaseButton>
+                <View class="flex-row flex-wrap gap-2">
+                  <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
+                    <Text class="font-semibold text-primary-foreground">Record sample</Text>
+                  </BaseButton>
+                  <BaseButton onPress={clearHistory} class="self-start rounded-xl border border-border px-4 py-2">
+                    <Text class="font-semibold text-foreground">Clear history</Text>
+                  </BaseButton>
+                </View>
               </View>
             ) : page() === "Network" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
