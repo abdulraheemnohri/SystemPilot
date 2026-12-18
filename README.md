@@ -81,4 +81,8 @@ nsh package --target web
 ## Current limitations
 
 This is the first MVP implementation, not a full system-control suite. GPU, battery health, network sockets, services, startup entries, directory-level storage analysis and automation are not yet implemented. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
-\n\n## Additional monitoring\n\nLinux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inventory from read-only kernel interfaces. GPU utilization is not claimed. Other platforms explicitly show unavailable data until native adapters are implemented. Settings and history can be backed up as JSON through an explicit clipboard action; settings import accepts only the versioned SystemPilot schema.\n
+
+
+## Additional monitoring
+
+Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inventory from read-only kernel interfaces. GPU utilization is not claimed. Other platforms explicitly show unavailable data until native adapters are implemented. Settings and history can be backed up as JSON through an explicit clipboard action; settings import accepts only the versioned SystemPilot schema.

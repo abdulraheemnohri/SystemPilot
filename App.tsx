@@ -40,6 +40,9 @@ type Snapshot = {
   disks: DiskRow[];
   network_interfaces: NetworkRow[];
   temperature_sensors: SensorRow[];
+  batteries: BatteryRow[];
+  gpu_devices: GpuRow[];
+  network_connections: ConnectionRow[];
   processes: ProcessRow[];
   capabilities: {
     system_metrics: boolean;
@@ -50,6 +53,9 @@ type Snapshot = {
     disk_inventory: boolean;
     network_inventory: boolean;
     temperature_sensors: boolean;
+    battery_inventory: boolean;
+    gpu_inventory: boolean;
+    network_connection_inventory: boolean;
   };
 };
 
@@ -70,8 +76,11 @@ function readSnapshot(): Snapshot {
       disks: [],
       network_interfaces: [],
       temperature_sensors: [],
+      batteries: [],
+      gpu_devices: [],
+      network_connections: [],
       processes: [],
-      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false }
+      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false, battery_inventory: false, gpu_inventory: false, network_connection_inventory: false }
     };
   }
 }

@@ -19,7 +19,8 @@
 - [x] Temperature sensor inventory (best-effort OS sensor API)
 - [x] Network interfaces and cumulative traffic counters
 - [x] Storage volume inventory and capacity breakdown
-- [x] Linux sysfs GPU inventory (device IDs and VRAM where exposed); other platforms report unavailable\n- [x] Linux sysfs battery status and capacity; other platforms report unavailable
+- [x] Linux sysfs GPU inventory (device IDs and VRAM where exposed); other platforms report unavailable
+- [x] Linux sysfs battery status and capacity; other platforms report unavailable
 - [ ] Directory usage analyzer (requires scoped directory-picker and traversal policy)
 - [ ] OS-managed persistent sampling service (background execution remains platform-specific)
 
