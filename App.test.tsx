@@ -28,3 +28,13 @@ test("hardware, storage and network screens expose native inventories", async ()
   expect(app.texts()).toContain("Network interfaces");
   expect(app.texts()).toContain("Cumulative interface counters");
 });
+
+test("resource history records bounded session samples", async () => {
+  const app = await open("./App.tsx");
+  await app.press("History");
+  expect(app.texts()).toContain("Resource sample history");
+  expect(app.texts()).toContain("Session-only history");
+  expect(app.texts()).toContain("Samples");
+  await app.press("Record sample");
+  expect(app.texts()).toContain("2");
+});
