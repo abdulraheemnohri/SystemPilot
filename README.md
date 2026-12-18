@@ -116,3 +116,6 @@ Native snapshots expose a versioned, read-only permission diagnostic payload. Li
 ## Accelerator reporting boundaries
 
 SystemPilot distinguishes hardware discovery from execution support. Linux accelerator records include `runtime_status: not_checked` and `utilization_status: not_exposed` until a compatible vendor runtime and a supported telemetry API are independently verified. Detection alone never claims that an NPU/TPU/DSP/FPGA can execute a model. No TOPS, utilization, memory capacity, or runtime compatibility is fabricated.
+
+
+Windows also performs best-effort read-only PnP/CIM discovery for accelerator-class devices and known accelerator labels. This is heuristic hardware inventory only; runtime compatibility and utilization remain unverified/unexposed.

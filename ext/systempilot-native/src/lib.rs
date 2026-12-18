@@ -145,9 +145,11 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let (batteries,gpu_devices,network_connections):(Vec<serde_json::Value>,Vec<serde_json::Value>,Vec<serde_json::Value>)=(Vec::new(),Vec::new(),Vec::new());
     #[cfg(target_os="linux")]
     let accelerator_devices = if grants.gpu_inventory { linux_accelerator_inventory() } else { Vec::new() };
-    #[cfg(not(target_os="linux"))]
+    #[cfg(target_os="windows")]
+    let accelerator_devices = if grants.gpu_inventory { windows_accelerator_inventory() } else { Vec::new() };
+    #[cfg(not(any(target_os="linux", target_os="windows")))]
     let accelerator_devices: Vec<serde_json::Value> = Vec::new();
-    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(target_os="linux") { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
+    let accelerator_inventory_status = if !grants.gpu_inventory { "denied" } else if cfg!(any(target_os="linux", target_os="windows")) { if accelerator_devices.is_empty() { "not_detected" } else { "detected" } } else { "unsupported" };
     #[cfg(target_os="linux")]
     let (services,startup_entries)=linux_services_and_startup(grants.service_inventory,grants.startup_inventory);
     #[cfg(target_os="macos")]
@@ -173,6 +175,76 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "process_termination":false,"service_control":false}}).to_string()
 }
 
+
+#[cfg(target_os = "windows")]
+fn windows_accelerator_inventory() -> Vec<serde_json::Value> {
+    use serde_json::{json, Value};
+    use std::process::Command;
+
+    // Static PowerShell only: no user input is interpolated into this read-only PnP query.
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$items = Get-CimInstance -ClassName Win32_PnPEntity | Where-Object {
+  $_.PNPClass -eq 'ComputeAccelerator' -or
+  $_.Name -match '(?i)NPU|Neural Processing|AI Accelerator|TPU|Hailo|Coral|Hexagon|VPU|FPGA' -or
+  $_.Service -match '(?i)ivpu|amdxdna|hailo|edgetpu|apex'
+}
+$items | Select-Object @{n='name';e={$_.Name}}, @{n='vendor';e={$_.Manufacturer}},
+  @{n='device_id';e={$_.PNPDeviceID}}, @{n='driver';e={$_.Service}},
+  @{n='class';e={$_.PNPClass}} | ConvertTo-Json -Compress
+"#;
+    let output = match Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .output() {
+            Ok(output) if output.status.success() => output,
+            _ => return Vec::new(),
+        };
+    let parsed: Value = match serde_json::from_slice(&output.stdout) {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    let entries: Vec<Value> = match parsed {
+        Value::Array(items) => items,
+        Value::Object(_) => vec![parsed],
+        _ => Vec::new(),
+    };
+    let mut devices = Vec::new();
+    for item in entries {
+        let name = item["name"].as_str().unwrap_or("Unknown accelerator").trim();
+        let vendor = item["vendor"].as_str().unwrap_or("Unknown vendor").trim();
+        let device_id = item["device_id"].as_str().unwrap_or("").trim();
+        let driver = item["driver"].as_str().unwrap_or("unknown").trim();
+        let class = item["class"].as_str().unwrap_or("").trim();
+        let haystack = format!("{} {} {} {}", name, driver, class, vendor).to_ascii_lowercase();
+        let kind = if haystack.contains("tpu") || haystack.contains("edgetpu") || haystack.contains("coral") {
+            "TPU"
+        } else if haystack.contains("dsp") || haystack.contains("hexagon") {
+            "DSP"
+        } else if haystack.contains("fpga") {
+            "FPGA"
+        } else if haystack.contains("vpu") {
+            "VPU"
+        } else {
+            "NPU"
+        };
+        let extract_id = |needle: &str| -> String {
+            let upper = device_id.to_ascii_uppercase();
+            upper.find(needle).and_then(|index| upper.get(index + needle.len()..index + needle.len() + 4))
+                .unwrap_or("").to_owned()
+        };
+        devices.push(json!({
+            "kind": kind, "name": name, "vendor": vendor,
+            "vendor_id": extract_id("VEN_"), "device_id": extract_id("DEV_"),
+            "driver": if driver.is_empty() { "unknown" } else { driver },
+            "interface": "Windows PnP",
+            "runtime_status": "not_checked",
+            "runtime_detail": "PnP discovery does not verify a compatible vendor runtime or driver stack.",
+            "utilization_status": "not_exposed",
+            "source": device_id
+        }));
+    }
+    devices
+}
 
 #[cfg(target_os = "linux")]
 fn classify_linux_accelerator(vendor_id: &str, class_id: &str, driver: &str) -> Option<&'static str> {

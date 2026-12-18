@@ -53,7 +53,7 @@ Host operating system APIs
 
 - Linux reads `/sys/class/power_supply` for battery status/capacity and `/sys/class/drm` for GPU identity/VRAM where exposed. This is inventory, not GPU utilization.
 - Linux accelerator discovery scans read-only `/sys/bus/pci/devices` and `/sys/class/accel` metadata. It recognizes known Coral/Google TPU, Hailo NPU, Intel/AMD NPU driver/class signatures, Qualcomm DSP signatures, Xilinx/Intel FPGA vendor IDs and generic PCI processing-accelerator classes. Vendor and driver signatures are heuristics, not a guarantee that a runtime can execute workloads on the device.
-- The same user-controlled GPU/accelerator inventory grant gates both GPU and accelerator metadata. Other operating systems return `unsupported` until their native adapters are implemented; Android/iOS vendor-specific NPU APIs are not inferred from generic CPU/GPU telemetry.
+- The same user-controlled GPU/accelerator inventory grant gates both GPU and accelerator metadata. Windows performs a read-only best-effort PnP/CIM query for the ComputeAccelerator class and recognized accelerator labels; this is heuristic inventory, not runtime validation. Android/iOS vendor-specific NPU APIs are not inferred from generic CPU/GPU telemetry.
 - No accelerator benchmark, model inference, driver installation, firmware operation or device configuration is performed. Utilization, TOPS, NPU memory and runtime availability are not fabricated.
 - Linux reads `/proc/net/{tcp,tcp6,udp,udp6}` for endpoint/state inventory. It does not map sockets to processes or inspect packet payloads.
 - Other platforms return empty inventories until dedicated native adapters are validated.
