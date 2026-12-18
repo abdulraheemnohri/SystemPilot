@@ -19,8 +19,8 @@
 - [x] Temperature sensor inventory (best-effort OS sensor API)
 - [x] Network interfaces and cumulative traffic counters
 - [x] Storage volume inventory and capacity breakdown
-- [ ] GPU and battery telemetry adapters per platform
-- [ ] Directory usage analyzer
+- [x] Linux sysfs GPU inventory (device IDs and VRAM where exposed); other platforms report unavailable\n- [x] Linux sysfs battery status and capacity; other platforms report unavailable
+- [ ] Directory usage analyzer (requires scoped directory-picker and traversal policy)
 - [ ] OS-managed persistent sampling service (background execution remains platform-specific)
 
 ## Milestone 2 — System management
@@ -35,7 +35,7 @@
 ## Milestone 3 — Automation and extensibility
 - [ ] Local scheduler and rules engine
 - [ ] Signed plugin manifests and capability declarations
-- [ ] Import/export of settings and resource-history export
+- [x] Clipboard JSON export for resource history and settings; schema-checked settings import
 - [ ] Accessibility, keyboard shortcuts and localization
 
 ## Milestone 4 — Release

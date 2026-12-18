@@ -82,3 +82,25 @@ test("history can be cleared and reports an empty state", async () => {
   expect(app.texts()).toContain("History cleared on this device");
   expect(app.texts()).toContain("0");
 });
+
+test("hardware view reports GPU and battery capability states", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Hardware");
+  expect(app.texts()).toContain("GPU devices");
+  expect(app.texts()).toContain("Battery status");
+});
+
+test("network view exposes socket inventory without process ownership", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Network");
+  expect(app.texts()).toContain("Socket inventory");
+  expect(app.texts()).toContain("Process ownership and packet contents are not collected");
+});
+
+test("settings supports clipboard backup and schema-checked import", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  expect(app.texts()).toContain("Settings backup");
+  expect(app.texts()).toContain("Export settings");
+  expect(app.texts()).toContain("Import from clipboard");
+});

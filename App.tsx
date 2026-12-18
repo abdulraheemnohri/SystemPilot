@@ -1,4 +1,4 @@
-import { mount, signal, Text, View, Scroll, Each, Input, effect, cleanup, lifecycle } from "nsh";
+import { mount, signal, Text, View, Scroll, Each, Input, effect, cleanup, lifecycle, Clipboard } from "nsh";
 import { Window } from "nsh/desktop";
 import { Storage } from "nsh/storage";
 import { Button as BaseButton } from "nsh/base";
@@ -16,6 +16,9 @@ type CpuCore = { index: number; name: string; usage_percent: number; frequency_m
 type DiskRow = { name: string; mount_point: string; file_system: string; total_bytes: number; available_bytes: number; used_bytes: number };
 type NetworkRow = { name: string; received_total_bytes: number; transmitted_total_bytes: number };
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
+type BatteryRow = { name: string; capacity_percent: number | null; status: string };
+type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null };
+type ConnectionRow = { protocol: string; local_address: string; remote_address: string; state: string };
 
 type ResourceSample = {
   time: string;
@@ -150,7 +153,7 @@ function App() {
   const snapshot = signal(initialSnapshot);
   const history = signal([toResourceSample(initialSnapshot)]);
   const historyReady = signal(false);
-  const historyStatus = signal("Loading saved history…");
+  const historyStatus = signal("Loading saved history…");\n  const exportStatus = signal("");
   const page = signal("Overview");
   Storage.getItem("systempilot.resource-history.v1").then((stored) => {
     try {
@@ -196,7 +199,7 @@ function App() {
       });
     }
   };
-  const clearHistory = () => {
+  const exportHistory = async () => {\n    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.history.v1", exported_at: new Date().toISOString(), samples: history() }, null, 2)); exportStatus.set("History JSON copied to clipboard"); }\n    catch { exportStatus.set("Clipboard access denied or unavailable"); }\n  };\n  const exportSettings = async () => {\n    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); }\n    catch { exportStatus.set("Clipboard access denied or unavailable"); }\n  };\n  const importSettings = async () => {\n    try {\n      const raw = await Clipboard.readText();\n      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number };\n      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds))) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }\n      setAutoRefresh(Number(parsed.auto_refresh_seconds));\n      exportStatus.set("Settings imported and saved on this device");\n    } catch { exportStatus.set("Could not read valid settings from clipboard"); }\n  };\n  const clearHistory = () => {
     const empty: ResourceSample[] = [];
     history.set(empty);
     Storage.setItem("systempilot.resource-history.v1", JSON.stringify(empty)).then(() => {
@@ -360,7 +363,7 @@ function App() {
                   </View>
                 )}</Each>
                 {snapshot().cpu_cores.length === 0 ? <Text class="text-sm text-muted-foreground">Per-core telemetry is unavailable on this target.</Text> : null}
-                <Text class="font-semibold text-foreground">Temperature sensors</Text>
+                <Text class="font-semibold text-foreground">GPU devices · best effort</Text>\n                <Each of={snapshot().gpu_devices}>{(gpu) => (\n                  <View class="border-b border-border py-2" style={{ gap: 4 }}>\n                    <Text class="text-sm font-semibold text-foreground">{gpu().name}</Text>\n                    <Text class="text-xs text-muted-foreground">Vendor {gpu().vendor_id} · Device {gpu().device_id} · VRAM {gpu().vram_bytes == null ? "Unavailable" : bytes(gpu().vram_bytes)}</Text>\n                  </View>\n                )}</Each>\n                {snapshot().gpu_devices.length === 0 ? <Text class="text-xs text-muted-foreground">GPU inventory is not exposed by this platform adapter. Utilization is not reported.</Text> : null}\n                <Text class="font-semibold text-foreground">Battery status</Text>\n                <Each of={snapshot().batteries}>{(battery) => (\n                  <View class="flex-row items-center justify-between border-b border-border py-2">\n                    <Text class="text-sm text-foreground">{battery().name} · {battery().status}</Text>\n                    <Text class="text-sm text-muted-foreground">{battery().capacity_percent == null ? "Unavailable" : battery().capacity_percent + "%"}</Text>\n                  </View>\n                )}</Each>\n                {snapshot().batteries.length === 0 ? <Text class="text-xs text-muted-foreground">Battery telemetry is unavailable on this platform or device.</Text> : null}\n                <Text class="font-semibold text-foreground">Temperature sensors</Text>
                 <Each of={snapshot().temperature_sensors}>{(sensor) => (
                   <View class="flex-row items-center justify-between border-b border-border py-2">
                     <Text class="text-sm text-foreground">{sensor().label}</Text>

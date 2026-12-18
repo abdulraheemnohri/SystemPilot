@@ -47,3 +47,4 @@ Host operating system APIs
 - Never report success before the OS confirms an operation.
 - Keep telemetry local.
 - Gate each future operation behind a capability and permission check.
+\n\n## Extended platform adapters\n\n- Linux reads `/sys/class/power_supply` for battery status/capacity and `/sys/class/drm` for GPU identity/VRAM where exposed. This is inventory, not GPU utilization.\n- Linux reads `/proc/net/{tcp,tcp6,udp,udp6}` for endpoint/state inventory. It does not map sockets to processes or inspect packet payloads.\n- Other platforms return empty inventories until dedicated native adapters are validated.\n- Clipboard JSON backup is opt-in and user-triggered; settings import validates a versioned schema before changing the local refresh preference.\n
