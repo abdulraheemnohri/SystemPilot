@@ -109,206 +109,130 @@ fn snapshot_json(grants: &PermissionSet) -> String {
 fn linux_hardware_and_sockets(allow_battery: bool, allow_gpu: bool, allow_connections: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
     use std::{fs, path::Path};
-
     let mut batteries = Vec::new();
-    if allow_battery { if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let kind = fs::read_to_string(path.join("type")).unwrap_or_default();
-            if kind.trim() != "Battery" { continue; }
-            let capacity = fs::read_to_string(path.join("capacity")).ok()
-                .and_then(|v| v.trim().parse::<u8>().ok()).filter(|v| *v <= 100);
-            let status = fs::read_to_string(path.join("status")).unwrap_or_else(|_| "Unknown".into());
-            batteries.push(json!({"name": entry.file_name().to_string_lossy(), "capacity_percent": capacity, "status": status.trim()}));
+    if allow_battery {
+        if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if fs::read_to_string(path.join("type")).unwrap_or_default().trim() != "Battery" { continue; }
+                let capacity = fs::read_to_string(path.join("capacity")).ok().and_then(|v| v.trim().parse::<u8>().ok()).filter(|v| *v <= 100);
+                let status = fs::read_to_string(path.join("status")).unwrap_or_else(|_| "Unknown".into());
+                batteries.push(json!({"name":entry.file_name().to_string_lossy(),"capacity_percent":capacity,"status":status.trim()}));
+            }
         }
     }
-
-    }\n    let mut gpu_devices = Vec::new();
-    if allow_gpu { if let Ok(entries) = fs::read_dir("/sys/class/drm") {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !name.starts_with("card") || name.contains('-') || !name[4..].chars().all(|c| c.is_ascii_digit()) { continue; }
-            let device = entry.path().join("device");
-            if !Path::new(&device).exists() { continue; }
-            let vendor = fs::read_to_string(device.join("vendor")).unwrap_or_default();
-            let id = fs::read_to_string(device.join("device")).unwrap_or_default();
-            let vram = fs::read_to_string(device.join("mem_info_vram_total")).ok().and_then(|v| v.trim().parse::<u64>().ok());
-            gpu_devices.push(json!({"name": name, "vendor_id": vendor.trim(), "device_id": id.trim(), "vram_bytes": vram}));
+    let mut gpu_devices = Vec::new();
+    if allow_gpu {
+        if let Ok(entries) = fs::read_dir("/sys/class/drm") {
+            for entry in entries.flatten() {
+                let name=entry.file_name().to_string_lossy().into_owned();
+                if !name.starts_with("card") || name.contains('-') || !name[4..].chars().all(|c|c.is_ascii_digit()) {continue;}
+                let device=entry.path().join("device");
+                if !Path::new(&device).exists(){continue;}
+                let vendor=fs::read_to_string(device.join("vendor")).unwrap_or_default();
+                let id=fs::read_to_string(device.join("device")).unwrap_or_default();
+                let vram=fs::read_to_string(device.join("mem_info_vram_total")).ok().and_then(|v|v.trim().parse::<u64>().ok());
+                gpu_devices.push(json!({"name":name,"vendor_id":vendor.trim(),"device_id":id.trim(),"vram_bytes":vram}));
+            }
         }
     }
-
-    }\n    fn endpoint(value: &str, ipv6: bool) -> String {
-        let mut parts = value.split(':');
-        let address = parts.next().unwrap_or("");
-        let port = parts.next().unwrap_or("");
-        let port = u16::from_str_radix(port, 16).map(|p| p.to_string()).unwrap_or_else(|_| port.to_owned());
-        if ipv6 { return format!("{}:{}", address, port); }
-        let ip = u32::from_str_radix(address, 16).map(u32::from_le).map(std::net::Ipv4Addr::from)
-            .map(|ip| ip.to_string()).unwrap_or_else(|_| address.to_owned());
-        format!("{}:{}", ip, port)
+    fn endpoint(value:&str,ipv6:bool)->String {
+        let mut parts=value.split(':');let address=parts.next().unwrap_or("");let port=parts.next().unwrap_or("");
+        let port=u16::from_str_radix(port,16).map(|p|p.to_string()).unwrap_or_else(|_|port.to_owned());
+        if ipv6{return format!("{}:{}",address,port);}
+        let ip=u32::from_str_radix(address,16).map(u32::from_le).map(std::net::Ipv4Addr::from).map(|ip|ip.to_string()).unwrap_or_else(|_|address.to_owned());
+        format!("{}:{}",ip,port)
     }
-    let mut connections = Vec::new();
-    if allow_connections { for (file, protocol, ipv6) in [("/proc/net/tcp", "tcp", false), ("/proc/net/tcp6", "tcp", true),
-        ("/proc/net/udp", "udp", false), ("/proc/net/udp6", "udp", true)] {
-        let Ok(contents) = fs::read_to_string(file) else { continue; };
-        for line in contents.lines().skip(1).take(200usize.saturating_sub(connections.len())) {
-            let fields: Vec<&str> = line.split_whitespace().collect();
-            if fields.len() < 4 { continue; }
-            let state = match fields[3] { "01" => "ESTABLISHED", "02" => "SYN_SENT", "03" => "SYN_RECV",
-                "06" => "TIME_WAIT", "07" => "CLOSE", "0A" => "LISTEN", _ => "OTHER" };
-            connections.push(json!({"protocol": protocol, "local_address": endpoint(fields[1], ipv6),
-                "remote_address": endpoint(fields[2], ipv6), "state": state}));
+    let mut connections=Vec::new();
+    if allow_connections {
+        for (file,protocol,ipv6) in [("/proc/net/tcp","tcp",false),("/proc/net/tcp6","tcp",true),("/proc/net/udp","udp",false),("/proc/net/udp6","udp",true)] {
+            let Ok(contents)=fs::read_to_string(file) else {continue;};
+            for line in contents.lines().skip(1).take(200usize.saturating_sub(connections.len())) {
+                let fields:Vec<&str>=line.split_whitespace().collect();if fields.len()<4{continue;}
+                let state=match fields[3]{"01"=>"ESTABLISHED","02"=>"SYN_SENT","03"=>"SYN_RECV","06"=>"TIME_WAIT","07"=>"CLOSE","0A"=>"LISTEN",_=>"OTHER"};
+                connections.push(json!({"protocol":protocol,"local_address":endpoint(fields[1],ipv6),"remote_address":endpoint(fields[2],ipv6),"state":state}));
+            }
         }
     }
-    }\n    (batteries, gpu_devices, connections)
+    (batteries,gpu_devices,connections)
 }
-
 
 #[cfg(target_os = "linux")]
 fn linux_services_and_startup(allow_services: bool, allow_startup: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
-    use std::{collections::BTreeSet, fs, path::PathBuf};
-if allow_services {\n    let mut service_paths = BTreeSet::new();
-    for root in ["/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system", "/run/systemd/system"] {
-        if let Ok(entries) = fs::read_dir(root) {
-            for entry in entries.flatten().take(1000) {
-                let path = entry.path();
-                if path.extension().and_then(|v| v.to_str()) == Some("service") { service_paths.insert(path); }
-            }
+    use std::{collections::BTreeSet,fs,path::PathBuf};
+    let mut services=Vec::new();
+    if allow_services {
+        let mut paths=BTreeSet::new();
+        for root in ["/etc/systemd/system","/usr/lib/systemd/system","/lib/systemd/system","/run/systemd/system"] {
+            if let Ok(entries)=fs::read_dir(root){for entry in entries.flatten().take(1000){let path=entry.path();if path.extension().and_then(|v|v.to_str())==Some("service"){paths.insert(path);}}}
         }
+        services=paths.iter().take(250).map(|path|json!({"name":path.file_name().unwrap_or_default().to_string_lossy(),"source":path.to_string_lossy(),"state":"Unit file present; runtime state not queried"})).collect();
     }
-    let services: Vec<_> = service_paths.iter().take(250).map(|path| json!({
-        "name": path.file_name().unwrap_or_default().to_string_lossy(),
-        "source": path.to_string_lossy(),
-        "state": "Unit file present; runtime state not queried"
-    })).collect();
-\n}if allow_startup {\n    let mut startup = Vec::new();
-    let mut roots = Vec::new();
-    if let Some(home) = std::env::var_os("HOME") { roots.push((PathBuf::from(home).join(".config/autostart"), "user")); }
-    roots.push((PathBuf::from("/etc/xdg/autostart"), "system"));
-    for (root, scope) in roots {
-        if let Ok(entries) = fs::read_dir(&root) {
-            for entry in entries.flatten().take(500) {
-                let path = entry.path();
-                if path.extension().and_then(|v| v.to_str()) != Some("desktop") { continue; }
-                let content = fs::read_to_string(&path).unwrap_or_default();
-                let mut name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                let mut hidden = false;
-                for line in content.lines() {
-                    if let Some(value) = line.strip_prefix("Name=") { name = value.trim().to_owned(); }
-                    if line.trim() == "Hidden=true" { hidden = true; }
-                }
-                startup.push(json!({"name": name, "source": format!("{} · {}", scope, path.display()), "enabled": !hidden}));
-            }
-        }
+    let mut startup=Vec::new();
+    if allow_startup {
+        let mut roots=Vec::new();if let Some(home)=std::env::var_os("HOME"){roots.push((PathBuf::from(home).join(".config/autostart"),"user"));}
+        roots.push((PathBuf::from("/etc/xdg/autostart"),"system"));
+        for (root,scope) in roots {if let Ok(entries)=fs::read_dir(&root){for entry in entries.flatten().take(500usize.saturating_sub(startup.len())){
+            let path=entry.path();if path.extension().and_then(|v|v.to_str())!=Some("desktop"){continue;}
+            let content=fs::read_to_string(&path).unwrap_or_default();let mut name=path.file_stem().unwrap_or_default().to_string_lossy().into_owned();let mut hidden=false;
+            for line in content.lines(){if let Some(value)=line.strip_prefix("Name="){name=value.trim().to_owned();}if line.trim()=="Hidden=true"{hidden=true;}}
+            startup.push(json!({"name":name,"source":format!("{} · {}",scope,path.display()),"enabled":!hidden}));
+        }}}
     }
-\n}    (services, startup)
+    (services,startup)
 }
-
 
 #[cfg(target_os = "macos")]
 fn macos_services_and_startup(allow_services: bool, allow_startup: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
-    use std::{collections::HashMap, fs, path::PathBuf, process::Command};
-
-if allow_services {\n    // launchctl list is an inspection-only query; no bootstrap/kickstart/enable calls are made.
-    let output = Command::new("launchctl").arg("list").output().ok();
-    let mut loaded = HashMap::<String, String>::new();
-    if let Some(output) = output.filter(|o| o.status.success()) {
-        for line in String::from_utf8_lossy(&output.stdout).lines().skip(1).take(2000) {
-            let fields: Vec<_> = line.split_whitespace().collect();
-            if fields.len() >= 3 {
-                loaded.insert(fields[2].to_owned(), format!("Loaded (PID {}, status {})", fields[0], fields[1]));
-            }
-        }
+    use std::{collections::HashMap,fs,path::PathBuf,process::Command};
+    let mut services=Vec::new();
+    if allow_services {
+        let output=Command::new("launchctl").arg("list").output().ok();let mut loaded=HashMap::<String,String>::new();
+        if let Some(output)=output.filter(|o|o.status.success()){for line in String::from_utf8_lossy(&output.stdout).lines().skip(1).take(2000){
+            let fields:Vec<_>=line.split_whitespace().collect();if fields.len()>=3{loaded.insert(fields[2].to_owned(),format!("Loaded (PID {}, status {})",fields[0],fields[1]));}
+        }}
+        services=loaded.iter().take(500).map(|(label,state)|json!({"name":label,"source":"launchctl","state":state})).collect();
     }
-    let services: Vec<_> = loaded.iter().take(500).map(|(label, state)| json!({
-        "name": label, "source": "launchctl", "state": state
-    })).collect();
-
-    let mut roots = vec![
-        (PathBuf::from("/System/Library/LaunchAgents"), "system agent"),
-        (PathBuf::from("/Library/LaunchAgents"), "shared agent"),
-        (PathBuf::from("/Library/LaunchDaemons"), "daemon"),
-    ];
-    if let Some(home) = std::env::var_os("HOME") {
-        roots.push((PathBuf::from(home).join("Library/LaunchAgents"), "user agent"));
+    let mut startup=Vec::new();
+    if allow_startup {
+        let mut roots=vec![(PathBuf::from("/System/Library/LaunchAgents"),"system agent"),(PathBuf::from("/Library/LaunchAgents"),"shared agent"),(PathBuf::from("/Library/LaunchDaemons"),"daemon")];
+        if let Some(home)=std::env::var_os("HOME"){roots.push((PathBuf::from(home).join("Library/LaunchAgents"),"user agent"));}
+        for (root,scope) in roots {if let Ok(entries)=fs::read_dir(&root){for entry in entries.flatten().take(500usize.saturating_sub(startup.len())){
+            let path=entry.path();if path.extension().and_then(|v|v.to_str())!=Some("plist"){continue;}
+            let content=fs::read_to_string(&path).unwrap_or_default();let label=content.split("<key>Label</key>").nth(1).and_then(|tail|tail.split("<string>").nth(1)).and_then(|tail|tail.split("</string>").next()).map(str::trim).filter(|v|!v.is_empty()).unwrap_or_else(||path.file_stem().and_then(|v|v.to_str()).unwrap_or("Unknown"));
+            startup.push(json!({"name":label,"source":format!("{} · {}",scope,path.display()),"enabled":true}));
+        }}}
     }
-\n}if allow_startup {\n    let mut startup = Vec::new();
-    for (root, scope) in roots {
-        if let Ok(entries) = fs::read_dir(&root) {
-            for entry in entries.flatten().take(500usize.saturating_sub(startup.len())) {
-                let path = entry.path();
-                if path.extension().and_then(|v| v.to_str()) != Some("plist") { continue; }
-                let content = fs::read_to_string(&path).unwrap_or_default();
-                let label = content.split("<key>Label</key>").nth(1)
-                    .and_then(|tail| tail.split("<string>").nth(1))
-                    .and_then(|tail| tail.split("</string>").next())
-                    .map(str::trim)
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| path.file_stem().and_then(|v| v.to_str()).unwrap_or("Unknown"));
-                startup.push(json!({
-                    "name": label, "source": format!("{} · {}", scope, path.display()),
-                    "enabled": true
-                }));
-            }
-        }
-    }
-\n}    (services, startup)
+    (services,startup)
 }
 
 #[cfg(target_os = "windows")]
 fn windows_services_and_startup(allow_services: bool, allow_startup: bool) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     use serde_json::json;
     use std::process::Command;
-
-if allow_services {\n    // sc query and reg query only read the service manager and Run-key configuration.
-    let mut services = Vec::new();
-    if let Ok(output) = Command::new("sc.exe").args(["query", "type=", "service", "state=", "all"]).output() {
-        if output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout);
-            let mut name: Option<String> = None;
-            let mut state = String::from("State unavailable");
-            for line in text.lines() {
-                let Some((key, value)) = line.split_once(':') else { continue; };
-                match key.trim() {
-                    "SERVICE_NAME" => {
-                        if let Some(previous) = name.replace(value.trim().to_owned()) {
-                            services.push(json!({"name": previous, "source": "Windows Service Control Manager", "state": state}));
-                        }
-                        state = String::from("State unavailable");
-                    }
-                    "STATE" => state = value.trim().to_owned(),
-                    _ => {}
-                }
-            }
-            if let Some(last) = name {
-                services.push(json!({"name": last, "source": "Windows Service Control Manager", "state": state}));
+    let mut services=Vec::new();
+    if allow_services {
+        if let Ok(output)=Command::new("sc.exe").args(["query","type=","service","state=","all"]).output(){if output.status.success(){
+            let mut name:Option<String>=None;let mut state=String::from("State unavailable");
+            for line in String::from_utf8_lossy(&output.stdout).lines(){let Some((key,value))=line.split_once(':')else{continue;};match key.trim(){
+                "SERVICE_NAME"=>{if let Some(previous)=name.replace(value.trim().to_owned()){services.push(json!({"name":previous,"source":"Windows Service Control Manager","state":state}));}state=String::from("State unavailable");}
+                "STATE"=>state=value.trim().to_owned(),_=>{}
+            }}
+            if let Some(last)=name{services.push(json!({"name":last,"source":"Windows Service Control Manager","state":state}));}
+        }}
+        services.truncate(500);
+    }
+    let mut startup=Vec::new();
+    if allow_startup {
+        for key in ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run","HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run","HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run"] {
+            if let Ok(output)=Command::new("reg.exe").args(["query",key]).output(){if !output.status.success(){continue;}
+                for line in String::from_utf8_lossy(&output.stdout).lines().skip(1){let fields:Vec<_>=line.split_whitespace().collect();if fields.len()>=3&&startup.len()<500{startup.push(json!({"name":fields[0],"source":format!("{} ({})",key,fields[1]),"enabled":true}));}}
             }
         }
     }
-    services.truncate(500);
-
-\n}if allow_startup {\n    let mut startup = Vec::new();
-    for key in [
-        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-        "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-        "HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run",
-    ] {
-        if let Ok(output) = Command::new("reg.exe").args(["query", key]).output() {
-            if !output.status.success() { continue; }
-            for line in String::from_utf8_lossy(&output.stdout).lines().skip(1) {
-                let fields: Vec<_> = line.split_whitespace().collect();
-                if fields.len() >= 3 && startup.len() < 500 {
-                    startup.push(json!({
-                        "name": fields[0], "source": format!("{} ({})", key, fields[1]),
-                        "enabled": true
-                    }));
-                }
-            }
-        }
-    }
-\n}    (services, startup)
+    (services,startup)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
