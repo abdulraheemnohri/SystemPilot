@@ -115,6 +115,10 @@ impl PermissionSet {
     fn from_json(_raw: &str) -> Self { Self }
 }
 
+fn capacity_percent(total: u64, part: u64) -> f64 {
+    if total == 0 { 0.0 } else { ((part as f64 / total as f64) * 100.0).clamp(0.0, 100.0) }
+}
+
 #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))]
 fn snapshot_json(grants: &PermissionSet) -> String {
     use serde_json::json;
@@ -131,7 +135,7 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let cpu_cores: Vec<_> = if grants.cpu_core_inventory { system.cpus().iter().enumerate().map(|(i,c)| json!({"index":i,"name":c.name(),"usage_percent":c.cpu_usage().clamp(0.0,100.0),"frequency_mhz":c.frequency()})).collect() } else { Vec::new() };
 
     let disks = if grants.disk_inventory { Some(Disks::new_with_refreshed_list()) } else { None };
-    let disk_details: Vec<_> = disks.as_ref().map(|ds| ds.iter().map(|d| { let total=d.total_space(); let available=d.available_space(); json!({"name":d.name().to_string_lossy(),"mount_point":d.mount_point().to_string_lossy(),"file_system":d.file_system().to_string_lossy(),"total_bytes":total,"available_bytes":available,"used_bytes":total.saturating_sub(available)}) }).collect()).unwrap_or_default();
+    let disk_details: Vec<_> = disks.as_ref().map(|ds| ds.iter().map(|d| { let total=d.total_space(); let available=d.available_space(); let used=total.saturating_sub(available); json!({"name":d.name().to_string_lossy(),"mount_point":d.mount_point().to_string_lossy(),"file_system":d.file_system().to_string_lossy(),"total_bytes":total,"available_bytes":available,"used_bytes":used,"used_percent":capacity_percent(total,used),"available_percent":capacity_percent(total,available)}) }).collect()).unwrap_or_default();
     let storage_total_bytes: u64 = disks.as_ref().map(|ds| ds.iter().map(|d|d.total_space()).sum()).unwrap_or(0);
     let storage_available_bytes: u64 = disks.as_ref().map(|ds| ds.iter().map(|d|d.available_space()).sum()).unwrap_or(0);
     let storage_used_bytes=storage_total_bytes.saturating_sub(storage_available_bytes);
@@ -891,6 +895,13 @@ fn snapshot_json(_grants: &PermissionSet) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn disk_capacity_percent_handles_zero_and_bounds_values() {
+        assert_eq!(capacity_percent(0, 0), 0.0);
+        assert_eq!(capacity_percent(100, 25), 25.0);
+        assert_eq!(capacity_percent(100, 125), 100.0);
+    }
+
     #[test]
     fn snapshot_is_valid_json_and_declares_read_only_capabilities() {
         let value: serde_json::Value = serde_json::from_str(&snapshot_json(&PermissionSet::default())).expect("valid JSON");
