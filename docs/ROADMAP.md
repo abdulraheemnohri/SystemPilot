@@ -27,9 +27,9 @@
 ## Milestone 2 — System management
 - [x] Read-only process detail inspection
 - [x] Process inventory search by name/PID and CPU, memory or name sorting
-- [ ] Safe process termination with confirmation and audit trail
+- [ ] Safe process termination with confirmation and audit trail (intentionally excluded from the read-only MVP)
 - [x] Linux read-only systemd unit-file inventory (runtime state is not inferred)
-- [ ] Service control (intentionally excluded from read-only MVP)
+- [ ] Service control (intentionally excluded from the read-only MVP)
 - [x] Linux user/system XDG autostart entry inventory
 - [ ] File explorer and disk analyzer
 - [x] Local app-event audit trail (not an OS security log; no privileged actions exist)

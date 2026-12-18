@@ -478,7 +478,7 @@ function App() {
                 {snapshot().disks.length === 0 ? <Text class="text-sm text-muted-foreground">Volume inventory is unavailable on this target.</Text> : null}
                 <View class="mt-3 rounded-xl border border-border bg-muted p-3" style={{ gap: 10 }}>
                   <Text class="font-semibold text-foreground">Directory usage analyzer · bounded scan</Text>
-                  <Text class="text-xs text-muted-foreground">Linux adapter only. Enter an absolute path you can read. Symlinks are skipped; traversal is limited to 5,000 entries and depth 5. No files are changed or deleted.</Text>
+                  <Text class="text-xs text-muted-foreground">Native adapter (unavailable in browser). Enter an absolute path you can read. Symlinks are skipped; traversal is limited to 5,000 entries and depth 5. No files are changed or deleted.</Text>
                   <Input value={directoryPath()} onChange={({ value }) => directoryPath.set(value)} placeholder="/home/username/Documents" accessibilityLabel="Absolute directory path to analyze" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
                   <BaseButton onPress={scanDirectory} class="self-start rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Analyze directory</Text></BaseButton>
                   <Text class="text-xs text-muted-foreground">{directoryStatus()}</Text>
