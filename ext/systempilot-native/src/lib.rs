@@ -115,6 +115,14 @@ impl PermissionSet {
     fn from_json(_raw: &str) -> Self { Self }
 }
 
+fn collect_if_granted<T>(allowed: bool, collect: impl FnOnce() -> T) -> Option<T> {
+    if allowed { Some(collect()) } else { None }
+}
+
+fn run_if_granted(allowed: bool, collect: impl FnOnce()) {
+    if allowed { collect(); }
+}
+
 fn capacity_percent(total: u64, part: u64) -> f64 {
     if total == 0 { 0.0 } else { ((part as f64 / total as f64) * 100.0).clamp(0.0, 100.0) }
 }
@@ -126,24 +134,24 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let permission_diagnostics = permission_diagnostics_json();
     // Avoid refresh_all: each native data source is initialized only after its grant.
     let mut system = System::new();
-    if grants.system_metrics || grants.cpu_core_inventory { system.refresh_cpu_all(); }
-    if grants.system_metrics { system.refresh_memory(); }
-    if grants.process_inventory { system.refresh_processes(ProcessesToUpdate::All, true); }
+    run_if_granted(grants.system_metrics || grants.cpu_core_inventory, || system.refresh_cpu_all());
+    run_if_granted(grants.system_metrics, || system.refresh_memory());
+    run_if_granted(grants.process_inventory, || system.refresh_processes(ProcessesToUpdate::All, true));
     let cpu_percent = if grants.system_metrics { system.global_cpu_usage().clamp(0.0, 100.0) } else { 0.0 };
     let memory_total_bytes = if grants.system_metrics { system.total_memory() } else { 0 };
     let memory_used_bytes = if grants.system_metrics { system.used_memory() } else { 0 };
     let cpu_cores: Vec<_> = if grants.cpu_core_inventory { system.cpus().iter().enumerate().map(|(i,c)| json!({"index":i,"name":c.name(),"usage_percent":c.cpu_usage().clamp(0.0,100.0),"frequency_mhz":c.frequency()})).collect() } else { Vec::new() };
 
-    let disks = if grants.disk_inventory { Some(Disks::new_with_refreshed_list()) } else { None };
+    let disks = collect_if_granted(grants.disk_inventory, Disks::new_with_refreshed_list);
     let disk_details: Vec<_> = disks.as_ref().map(|ds| ds.iter().map(|d| { let total=d.total_space(); let available=d.available_space(); let used=total.saturating_sub(available); json!({"name":d.name().to_string_lossy(),"mount_point":d.mount_point().to_string_lossy(),"file_system":d.file_system().to_string_lossy(),"kind":format!("{:?}",d.kind()),"is_removable":d.is_removable(),"total_bytes":total,"available_bytes":available,"used_bytes":used,"used_percent":capacity_percent(total,used),"available_percent":capacity_percent(total,available)}) }).collect()).unwrap_or_default();
     let storage_total_bytes: u64 = disks.as_ref().map(|ds| ds.iter().map(|d|d.total_space()).sum()).unwrap_or(0);
     let storage_available_bytes: u64 = disks.as_ref().map(|ds| ds.iter().map(|d|d.available_space()).sum()).unwrap_or(0);
     let storage_used_bytes=storage_total_bytes.saturating_sub(storage_available_bytes);
 
-    let networks=if grants.network_inventory {Some(Networks::new_with_refreshed_list())} else {None};
+    let networks=collect_if_granted(grants.network_inventory, Networks::new_with_refreshed_list);
     let network_interfaces: Vec<_>=networks.as_ref().map(|ns|ns.iter().map(|(n,v)|json!({"name":n.to_owned(),"received_total_bytes":v.total_received(),"transmitted_total_bytes":v.total_transmitted()})).collect()).unwrap_or_default();
-    let sensors: Vec<_>=if grants.temperature_sensors {Components::new_with_refreshed_list().iter().map(|c|json!({"label":c.label(),"temperature_celsius":c.temperature(),"max_temperature_celsius":c.max()})).collect()} else {Vec::new()};
-    let mut processes: Vec<_>=if grants.process_inventory {system.processes().iter().map(|(pid,p)|json!({"pid":pid.as_u32(),"name":p.name().to_string_lossy().into_owned(),"cpu_percent":p.cpu_usage(),"memory_bytes":p.memory(),"status":format!("{:?}",p.status())})).collect()} else {Vec::new()};
+    let sensors: Vec<_>=collect_if_granted(grants.temperature_sensors, || Components::new_with_refreshed_list().iter().map(|c|json!({"label":c.label(),"temperature_celsius":c.temperature(),"max_temperature_celsius":c.max()})).collect()).unwrap_or_default();
+    let mut processes: Vec<_>=collect_if_granted(grants.process_inventory, || system.processes().iter().map(|(pid,p)|json!({"pid":pid.as_u32(),"name":p.name().to_string_lossy().into_owned(),"cpu_percent":p.cpu_usage(),"memory_bytes":p.memory(),"status":format!("{:?}",p.status())})).collect()).unwrap_or_default();
     processes.sort_by(|a,b|b["cpu_percent"].as_f64().unwrap_or(0.0).partial_cmp(&a["cpu_percent"].as_f64().unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal));
     processes.truncate(40);
 
@@ -1120,6 +1128,35 @@ mod directory_tests {
 #[cfg(test)]
 mod permission_tests {
     use super::*;
+
+    #[test]
+    fn denied_collector_grant_never_invokes_the_source_closure() {
+        let mut invoked = false;
+        let result = collect_if_granted(false, || {
+            invoked = true;
+            vec![1, 2, 3]
+        });
+        assert!(result.is_none());
+        assert!(!invoked);
+    }
+
+    #[test]
+    fn granted_collector_invokes_the_source_closure_once() {
+        let mut invocations = 0;
+        let result = collect_if_granted(true, || {
+            invocations += 1;
+            "collected"
+        });
+        assert_eq!(result, Some("collected"));
+        assert_eq!(invocations, 1);
+    }
+
+    #[test]
+    fn denied_refresh_never_invokes_the_source_closure() {
+        let mut invoked = false;
+        run_if_granted(false, || invoked = true);
+        assert!(!invoked);
+    }
 
     #[test]
     fn missing_or_invalid_grants_default_to_deny() {
