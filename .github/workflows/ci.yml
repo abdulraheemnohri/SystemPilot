@@ -35,8 +35,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout source commit
+      - name: Checkout source branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.ref || 'main' }}
       - name: Install Native Shell
         run: curl -fsSL https://nsh.dev/install.sh | sh
       - name: Add NSH to PATH
