@@ -1,4 +1,4 @@
-import { mount, signal, Text, View, Scroll, Each } from "nsh";
+import { mount, signal, Text, View, Scroll, Each, Input } from "nsh";
 import { Window } from "nsh/desktop";
 import { Storage } from "nsh/storage";
 import { Button as BaseButton } from "nsh/base";
@@ -173,6 +173,15 @@ function App() {
     historyReady.set(true);
   });
   const selectedPid = signal<number | null>(null);
+  const processQuery = signal("");
+  const processSort = signal("cpu");
+  const visibleProcesses = () => {
+    const query = processQuery().trim().toLowerCase();
+    return snapshot().processes
+      .filter((item) => !query || item.name.toLowerCase().includes(query) || String(item.pid).includes(query))
+      .slice()
+      .sort((a, b) => processSort() === "memory" ? b.memory_bytes - a.memory_bytes : processSort() === "name" ? a.name.localeCompare(b.name) : b.cpu_percent - a.cpu_percent);
+  };
   const selectedProcess = () => snapshot().processes.find((item) => item.pid === selectedPid());
   const refresh = () => {
     const next = readSnapshot();
@@ -270,8 +279,15 @@ function App() {
             ) : page() === "Processes" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
                 <Text class="font-semibold text-foreground">Process inventory · read only</Text>
-                <Text class="text-xs text-muted-foreground">Sorted by CPU usage. Ending processes is intentionally unavailable in this MVP.</Text>
-                <Each of={snapshot().processes}>{(proc) => (
+                <Text class="text-xs text-muted-foreground">Search by process name or PID. Ending processes is intentionally unavailable in this MVP.</Text>
+                <Input value={processQuery()} onChange={({ value }) => processQuery.set(value)} placeholder="Search processes or PID…" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
+                <View class="flex-row flex-wrap gap-2">
+                  <BaseButton onPress={() => processSort.set("cpu")} class={processSort() === "cpu" ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}><Text class={processSort() === "cpu" ? "text-primary-foreground text-xs" : "text-foreground text-xs"}>Sort: CPU</Text></BaseButton>
+                  <BaseButton onPress={() => processSort.set("memory")} class={processSort() === "memory" ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}><Text class={processSort() === "memory" ? "text-primary-foreground text-xs" : "text-foreground text-xs"}>Sort: Memory</Text></BaseButton>
+                  <BaseButton onPress={() => processSort.set("name")} class={processSort() === "name" ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}><Text class={processSort() === "name" ? "text-primary-foreground text-xs" : "text-foreground text-xs"}>Sort: Name</Text></BaseButton>
+                </View>
+                <Text class="text-xs text-muted-foreground">Showing {visibleProcesses().length} of {snapshot().processes.length} processes</Text>
+                <Each of={visibleProcesses()}>{(proc) => (
                   <BaseButton onPress={() => selectedPid.set(proc().pid)} class="w-full rounded-lg border-b border-border py-3 text-left">
                     <View class="flex-row items-center">
                       <View class="flex-1" style={{ gap: 3 }}>
@@ -301,7 +317,7 @@ function App() {
                     <Text class="text-xs text-muted-foreground">Read-only inspection. No process signals or termination controls are exposed.</Text>
                   </View>
                 ) : null}
-                {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">No process entries are exposed by this platform.</Text> : null}
+                {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">No process entries are exposed by this platform.</Text> : visibleProcesses().length === 0 ? <Text class="text-sm text-muted-foreground">No matching processes. Try another name or PID.</Text> : null}
               </View>
             ) : page() === "Hardware" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
