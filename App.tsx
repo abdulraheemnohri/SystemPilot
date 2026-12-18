@@ -149,6 +149,8 @@ function App() {
   const snapshot = signal(initialSnapshot);
   const history = signal([toResourceSample(initialSnapshot)]);
   const page = signal("Overview");
+  const selectedPid = signal<number | null>(null);
+  const selectedProcess = () => snapshot().processes.find((item) => item.pid === selectedPid());
   const refresh = () => {
     const next = readSnapshot();
     snapshot.set(next);
@@ -239,17 +241,36 @@ function App() {
                 <Text class="font-semibold text-foreground">Process inventory · read only</Text>
                 <Text class="text-xs text-muted-foreground">Sorted by CPU usage. Ending processes is intentionally unavailable in this MVP.</Text>
                 <Each of={snapshot().processes}>{(proc) => (
-                  <View class="flex-row items-center border-b border-border py-3">
-                    <View class="flex-1" style={{ gap: 3 }}>
-                      <Text class="text-sm font-semibold text-foreground">{proc().name}</Text>
-                      <Text class="text-xs text-muted-foreground">PID {proc().pid} · {proc().status}</Text>
+                  <BaseButton onPress={() => selectedPid.set(proc().pid)} class="w-full rounded-lg border-b border-border py-3 text-left">
+                    <View class="flex-row items-center">
+                      <View class="flex-1" style={{ gap: 3 }}>
+                        <Text class="text-sm font-semibold text-foreground">{proc().name}</Text>
+                        <Text class="text-xs text-muted-foreground">PID {proc().pid} · {proc().status}</Text>
+                      </View>
+                      <View style={{ width: 72, gap: 3 }}>
+                        <Text class="text-xs text-foreground">{proc().cpu_percent.toFixed(1)}% CPU</Text>
+                        <Text class="text-xs text-muted-foreground">{bytes(proc().memory_bytes)}</Text>
+                      </View>
                     </View>
-                    <View style={{ width: 72, gap: 3 }}>
-                      <Text class="text-xs text-foreground">{proc().cpu_percent.toFixed(1)}% CPU</Text>
-                      <Text class="text-xs text-muted-foreground">{bytes(proc().memory_bytes)}</Text>
-                    </View>
-                  </View>
+                  </BaseButton>
                 )}</Each>
+                {selectedProcess() ? (
+                  <View class="rounded-xl border border-border bg-muted p-4" style={{ gap: 8 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="font-semibold text-foreground">Process details</Text>
+                      <BaseButton onPress={() => selectedPid.set(null)} class="rounded-lg px-2 py-1">
+                        <Text class="text-xs text-primary">Clear</Text>
+                      </BaseButton>
+                    </View>
+                    <Text class="text-sm text-foreground">{selectedProcess()!.name}</Text>
+                    <Text class="text-xs text-muted-foreground">PID: {selectedProcess()!.pid}</Text>
+                    <Text class="text-xs text-muted-foreground">State: {selectedProcess()!.status}</Text>
+                    <Text class="text-xs text-muted-foreground">CPU usage: {selectedProcess()!.cpu_percent.toFixed(2)}%</Text>
+                    <Text class="text-xs text-muted-foreground">Memory: {bytes(selectedProcess()!.memory_bytes)}</Text>
+                    <Text class="text-xs text-muted-foreground">Read-only inspection. No process signals or termination controls are exposed.</Text>
+                  </View>
+                ) : null}
+                {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">No process entries are exposed by this platform.</Text> : null}
               </View>
             ) : page() === "Hardware" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
