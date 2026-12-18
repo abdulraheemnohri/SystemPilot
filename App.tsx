@@ -1,5 +1,6 @@
 import { mount, signal, Text, View, Scroll, Each } from "nsh";
 import { Window } from "nsh/desktop";
+import { Storage } from "nsh/storage";
 import { Button as BaseButton } from "nsh/base";
 import { SystemInfo } from "systempilot-native";
 
@@ -148,13 +149,43 @@ function App() {
   const initialSnapshot = readSnapshot();
   const snapshot = signal(initialSnapshot);
   const history = signal([toResourceSample(initialSnapshot)]);
+  const historyReady = signal(false);
+  const historyStatus = signal("Loading saved history…");
   const page = signal("Overview");
+  Storage.getItem("systempilot.resource-history.v1").then((stored) => {
+    try {
+      const parsed = stored ? JSON.parse(stored) as ResourceSample[] : [];
+      const safe = Array.isArray(parsed) ? parsed.filter((sample) =>
+        sample && typeof sample.time === "string" &&
+        Number.isFinite(sample.cpu_percent) &&
+        Number.isFinite(sample.memory_percent) &&
+        Number.isFinite(sample.storage_percent)
+      ).slice(-30) : [];
+      history.set(safe.length ? safe : [toResourceSample(initialSnapshot)]);
+      historyStatus.set(safe.length ? "History restored from this device" : "No saved samples yet");
+    } catch {
+      history.set([toResourceSample(initialSnapshot)]);
+      historyStatus.set("Saved history could not be read");
+    }
+    historyReady.set(true);
+  }).catch(() => {
+    historyStatus.set("Device storage unavailable — session-only mode");
+    historyReady.set(true);
+  });
   const selectedPid = signal<number | null>(null);
   const selectedProcess = () => snapshot().processes.find((item) => item.pid === selectedPid());
   const refresh = () => {
     const next = readSnapshot();
     snapshot.set(next);
-    history.set([...history(), toResourceSample(next)].slice(-30));
+    if (historyReady()) {
+      const updated = [...history(), toResourceSample(next)].slice(-30);
+      history.set(updated);
+      Storage.setItem("systempilot.resource-history.v1", JSON.stringify(updated)).then(() => {
+        historyStatus.set("Saved on this device");
+      }).catch(() => {
+        historyStatus.set("Could not save history — using session memory");
+      });
+    }
   };
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
@@ -315,7 +346,8 @@ function App() {
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
                 <View style={{ gap: 4 }}>
                   <Text class="font-semibold text-foreground">Resource sample history</Text>
-                  <Text class="text-xs text-muted-foreground">Session-only history. Each refresh records one sample; no background polling or disk persistence is enabled.</Text>
+                  <Text class="text-xs text-muted-foreground">Up to 30 resource samples, saved locally on this device. Sampling is manual; no background polling.</Text>
+                  <Text class="text-xs text-muted-foreground">{historyStatus()}</Text>
                 </View>
                 <View class="flex-row flex-wrap gap-2">
                   <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
