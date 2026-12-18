@@ -34,6 +34,7 @@ struct PermissionSet {
     temperature_sensors: bool, battery_inventory: bool, gpu_inventory: bool,
     service_inventory: bool, startup_inventory: bool,
 }
+#[cfg(not(target_arch = "wasm32"))]
 impl PermissionSet {
     fn from_json(raw: &str) -> Self {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else { return Self::default(); };
