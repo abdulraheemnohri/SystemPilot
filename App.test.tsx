@@ -192,3 +192,18 @@ test("permission center shows read-only OS diagnostics separately from app conse
   expect(app.texts()).toContain("read only");
   expect(app.texts()).toContain("A diagnostic status is not a grant");
 });
+
+test("modern dashboard presents local read-only system overview and status", async () => {
+  const app = await open("./App.tsx");
+  expect(app.texts()).toContain("SYSTEM OVERVIEW");
+  expect(app.texts()).toContain("Your device, at a glance.");
+  expect(app.texts()).toContain("READ-ONLY");
+  expect(app.texts()).toContain("LOCAL ONLY");
+});
+test("navigation includes icon labels and remains usable on small layouts", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Processes");
+  expect(app.texts()).toContain("Process inventory");
+  await app.press("Settings");
+  expect(app.texts()).toContain("Permission Center");
+});

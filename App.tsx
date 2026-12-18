@@ -268,30 +268,54 @@ function duration(seconds: number): string {
 }
 
 function MetricCard(props: { title: string; value: string; detail: string; amount: number }) {
+  const glyph = props.title === "CPU LOAD" ? "◉" : props.title === "MEMORY" ? "▥" : "▣";
+  const safeAmount = Math.max(0, Math.min(100, props.amount));
   return (
-    <View class="flex-1 rounded-2xl border border-border bg-card p-4" style={{ gap: 10, minWidth: 140 }}>
-      <Text class="text-sm text-muted-foreground">{props.title}</Text>
-      <Text class="text-2xl font-semibold text-foreground">{props.value}</Text>
-      <View class="h-2 overflow-hidden rounded-full bg-muted">
-        <View class="h-2 rounded-full bg-primary" style={{ width: `${props.amount}%` as `${number}%` }} />
+    <View class="flex-1 rounded-2xl border border-border bg-card p-4" style={{ gap: 11, minWidth: 145 }}>
+      <View class="flex-row items-center justify-between">
+        <Text class="text-xs font-semibold tracking-wider text-muted-foreground">{props.title}</Text>
+        <View class="h-8 w-8 items-center justify-center rounded-lg bg-primary/10"><Text class="font-semibold text-primary">{glyph}</Text></View>
       </View>
-      <Text class="text-xs text-muted-foreground">{props.detail}</Text>
+      <Text class="text-2xl font-bold tracking-tight text-foreground">{props.value}</Text>
+      <View class="h-1.5 overflow-hidden rounded-full bg-muted">
+        <View class="h-1.5 rounded-full bg-primary" style={{ width: `${safeAmount}%` as `${number}%` }} />
+      </View>
+      <View class="flex-row items-center justify-between" style={{ gap: 5 }}>
+        <Text class="flex-1 text-xs text-muted-foreground">{props.detail}</Text>
+        <Text class="text-xs font-semibold text-primary">{safeAmount.toFixed(0)}%</Text>
+      </View>
     </View>
   );
 }
 
+const NAV_GLYPHS: Record<string, string> = {
+  Overview: "◫", Processes: "▤", Hardware: "▦", Storage: "▣", Network: "⌁",
+  History: "◷", Services: "⚙", Automation: "⌘", Security: "◇", Settings: "☷"
+};
+
 function NavItem(props: { title: string; active: boolean; onPress: () => void }) {
+  const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton onPress={props.onPress} class={props.active ? "w-full rounded-xl bg-primary px-3 py-3 text-left text-primary-foreground" : "w-full rounded-xl px-3 py-3 text-left text-muted-foreground"}>
-      <Text class={props.active ? "font-semibold text-primary-foreground" : "text-foreground"}>{props.title}</Text>
+    <BaseButton onPress={props.onPress} class={props.active ? "w-full rounded-xl border border-primary/20 bg-primary/10 px-3 py-3 text-left" : "w-full rounded-xl px-3 py-3 text-left"}>
+      <View class="flex-row items-center gap-3">
+        <View class={props.active ? "h-8 w-8 items-center justify-center rounded-lg bg-primary" : "h-8 w-8 items-center justify-center rounded-lg bg-muted"}>
+          <Text class={props.active ? "font-semibold text-primary-foreground" : "font-semibold text-muted-foreground"}>{glyph}</Text>
+        </View>
+        <Text class={props.active ? "font-semibold text-primary" : "text-foreground"}>{props.title}</Text>
+        {props.active ? <View class="ml-auto h-1.5 w-1.5 rounded-full bg-primary" /> : null}
+      </View>
     </BaseButton>
   );
 }
 
 function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
+  const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl bg-primary px-2 py-3 text-center text-primary-foreground" : "w-1/3 rounded-xl px-2 py-3 text-center text-muted-foreground"}>
-      <Text class={props.active ? "text-xs font-semibold text-primary-foreground" : "text-xs text-foreground"}>{props.title}</Text>
+    <BaseButton onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "w-1/3 rounded-xl px-2 py-2 text-center"}>
+      <View class="items-center" style={{ gap: 3 }}>
+        <Text class={props.active ? "font-semibold text-primary" : "text-muted-foreground"}>{glyph}</Text>
+        <Text class={props.active ? "text-xs font-semibold text-primary" : "text-xs text-foreground"}>{props.title}</Text>
+      </View>
     </BaseButton>
   );
 }
@@ -472,23 +496,25 @@ function App() {
   return (
     <View class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
       <View class="flex-1 flex-col md:flex-row" style={{ gap: 0 }}>
-        <View class="hidden border-r border-border bg-card p-3 md:flex" style={{ width: 218, gap: 8 }}>
-          <View class="flex-row items-center gap-3 px-2 py-3">
-            <View class="h-10 w-10 items-center justify-center rounded-xl bg-primary">
-              <Text class="font-bold text-primary-foreground">SP</Text>
+        <View class="hidden border-r border-border bg-card p-3 md:flex" style={{ width: 248, gap: 10 }}>
+          <View class="flex-row items-center gap-3 px-2 py-4">
+            <View class="h-11 w-11 items-center justify-center rounded-2xl bg-primary">
+              <Text class="text-lg font-bold text-primary-foreground">SP</Text>
             </View>
             <View style={{ gap: 2 }}>
-              <Text class="font-bold text-foreground">SystemPilot</Text>
-              <Text class="text-xs text-muted-foreground">NATIVE CONTROL CENTER</Text>
+              <Text class="text-base font-bold tracking-tight text-foreground">SystemPilot</Text>
+              <Text class="text-xs font-semibold tracking-widest text-muted-foreground">SYSTEM CONSOLE</Text>
             </View>
           </View>
-          <Text class="px-2 pb-1 text-xs font-semibold text-muted-foreground">WORKSPACE</Text>
+          <View class="px-2 pb-1"><Text class="text-xs font-bold tracking-widest text-muted-foreground">WORKSPACE</Text></View>
           <Each of={pages}>{(item) => <NavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
-          <View class="mt-auto rounded-xl border border-border p-3" style={{ gap: 5 }}>
-            <Text class="text-xs font-semibold text-foreground">DEVICE</Text>
-            <Text class="text-xs text-muted-foreground">{snapshot().hostname}</Text>
-            <Text class="text-xs text-muted-foreground">{snapshot().platform}</Text>
-            <Text class="text-xs text-green-500">● Local-only session</Text>
+          <View class="mt-auto rounded-2xl border border-border bg-background p-3" style={{ gap: 7 }}>
+            <View class="flex-row items-center gap-2">
+              <View class="h-2 w-2 rounded-full bg-green-500" />
+              <Text class="text-xs font-semibold text-green-500">LOCAL SESSION</Text>
+            </View>
+            <Text class="text-sm font-semibold text-foreground" numberOfLines={1}>{snapshot().hostname}</Text>
+            <Text class="text-xs text-muted-foreground">{snapshot().platform} · Read-only mode</Text>
           </View>
         </View>
 
@@ -497,19 +523,40 @@ function App() {
         </View>
 
         <View class="flex-1" style={{ minWidth: 0 }}>
-          <View class="flex-row items-center justify-between border-b border-border px-5 py-4">
-            <View style={{ gap: 3 }}>
-              <Text class="text-xl font-bold text-foreground">{pageLabel(page())}</Text>
+          <View class="flex-row items-center justify-between border-b border-border bg-card/70 px-5 py-4" style={{ gap: 12 }}>
+            <View style={{ gap: 4, flex: 1 }}>
+              <Text class="text-xl font-bold tracking-tight text-foreground">{pageLabel(page())}</Text>
               <Text class="text-xs text-muted-foreground">{snapshot().hostname} · Uptime {duration(snapshot().uptime_seconds)}</Text>
             </View>
-            <BaseButton onPress={refresh} class="rounded-xl bg-primary px-4 py-2">
-              <Text class="font-semibold text-primary-foreground">↻ Refresh</Text>
-            </BaseButton>
+            <View class="flex-row items-center gap-2">
+              <View class="hidden rounded-full border border-green-500/20 bg-green-500/10 px-3 py-2 sm:flex-row sm:items-center" style={{ gap: 6 }}>
+                <View class="h-1.5 w-1.5 rounded-full bg-green-500" />
+                <Text class="text-xs font-semibold text-green-500">LOCAL ONLY</Text>
+              </View>
+              <BaseButton onPress={refresh} class="rounded-xl bg-primary px-4 py-2">
+                <Text class="font-semibold text-primary-foreground">↻ Refresh</Text>
+              </BaseButton>
+            </View>
           </View>
 
           <Scroll contentStyle={{ padding: 20, gap: 16 }}>
             {page() === "Overview" ? (
               <>
+                <View class="overflow-hidden rounded-3xl border border-primary/20 bg-card p-5" style={{ gap: 14 }}>
+                  <View class="flex-row items-center justify-between" style={{ gap: 10 }}>
+                    <View style={{ gap: 5, flex: 1 }}>
+                      <Text class="text-xs font-bold tracking-widest text-primary">SYSTEM OVERVIEW</Text>
+                      <Text class="text-2xl font-bold tracking-tight text-foreground">Your device, at a glance.</Text>
+                      <Text class="text-sm text-muted-foreground">A live, local snapshot of system health and resource usage.</Text>
+                    </View>
+                    <View class="h-12 w-12 items-center justify-center rounded-2xl bg-primary/10"><Text class="text-xl font-bold text-primary">◈</Text></View>
+                  </View>
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    <View class="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1.5"><Text class="text-xs font-semibold text-green-500">● READ-ONLY</Text></View>
+                    <View class="rounded-full border border-border bg-background px-3 py-1.5"><Text class="text-xs font-semibold text-muted-foreground">{snapshot().platform.toUpperCase()}</Text></View>
+                    <View class="rounded-full border border-border bg-background px-3 py-1.5"><Text class="text-xs font-semibold text-muted-foreground">{PERMISSION_DEFINITIONS.filter((item) => permissions()[item.id]).length}/16 PERMISSIONS</Text></View>
+                  </View>
+                </View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
                   <MetricCard title="CPU LOAD" value={snapshot().cpu_percent.toFixed(1) + "%"} detail="Current aggregate utilization" amount={snapshot().cpu_percent} />
                   <MetricCard title="MEMORY" value={bytes(snapshot().memory_used_bytes)} detail={bytes(snapshot().memory_total_bytes) + " total · " + mem().toFixed(0) + "% used"} amount={mem()} />

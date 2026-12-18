@@ -81,3 +81,12 @@
 - [x] macOS TCC explicitly remains not_checked rather than reading private TCC databases.
 - [x] Android/iOS sandbox status disclosed; runtime permission and file-picker APIs remain not_checked until platform UI bridges are added.
 - [x] Web host permission diagnostics explicitly unsupported.
+
+
+## UI refresh
+
+- [x] Updated responsive navigation with compact icon tiles and active-page state.
+- [x] Added persistent local-only and read-only status indicators.
+- [x] Added a dashboard overview hero with runtime platform and permission count.
+- [x] Refined metric cards with visual indicators, bounded progress bars and clearer hierarchy.
+- [x] Improved desktop sidebar, mobile navigation spacing and top-bar hierarchy.
