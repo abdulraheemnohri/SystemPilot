@@ -1,0 +1,37 @@
+# Delivery roadmap
+
+## Milestone 0 — MVP
+- [x] NSH TSX application shell and responsive navigation
+- [x] Rust native module
+- [x] CPU, memory, storage, uptime, hostname and process snapshot on non-WASM targets
+- [x] Explicit web unsupported capability response
+- [x] Read-only process inventory
+- [x] Rust and NSH headless test scaffolds
+- [ ] Run NSH checks and tests on a real build host
+- [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI independently
+
+## Milestone 1 — Monitoring
+- [ ] Refresh cadence with cancellation and lifecycle ownership
+- [ ] Historical resource charts
+- [ ] GPU, temperature, battery and sensor adapters per platform
+- [ ] Network interfaces and traffic counters
+- [ ] Storage volumes and directory usage
+
+## Milestone 2 — System management
+- [ ] Process detail and safe termination with confirmation
+- [ ] Service inventory and service control with OS permissions
+- [ ] Startup application inventory
+- [ ] File explorer and disk analyzer
+- [ ] Audit trail for every privileged action
+
+## Milestone 3 — Automation and extensibility
+- [ ] Local scheduler and rules engine
+- [ ] Signed plugin manifests and capability declarations
+- [ ] Import/export of settings
+- [ ] Accessibility, keyboard shortcuts and localization
+
+## Milestone 4 — Release
+- [ ] Platform-specific CI runners and SDK setup
+- [ ] Native screenshots and UI review in light/dark appearances
+- [ ] Installers and signed packages
+- [ ] Security review and release checklist

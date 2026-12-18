@@ -1,0 +1,219 @@
+import { mount, signal, Text, View, Scroll, Each } from "nsh";
+import { Window } from "nsh/desktop";
+import { Button as BaseButton } from "nsh/base";
+import { SystemInfo } from "systempilot-native";
+
+type ProcessRow = {
+  pid: number;
+  name: string;
+  cpu_percent: number;
+  memory_bytes: number;
+  status: string;
+};
+
+type Snapshot = {
+  platform: string;
+  hostname: string;
+  uptime_seconds: number;
+  cpu_percent: number;
+  memory_total_bytes: number;
+  memory_used_bytes: number;
+  storage_total_bytes: number;
+  storage_used_bytes: number;
+  processes: ProcessRow[];
+  capabilities: {
+    system_metrics: boolean;
+    process_inventory: boolean;
+    process_termination: boolean;
+    service_control: boolean;
+  };
+};
+
+function readSnapshot(): Snapshot {
+  try {
+    return JSON.parse(SystemInfo.snapshot()) as Snapshot;
+  } catch {
+    return {
+      platform: "unknown",
+      hostname: "unavailable",
+      uptime_seconds: 0,
+      cpu_percent: 0,
+      memory_total_bytes: 0,
+      memory_used_bytes: 0,
+      storage_total_bytes: 0,
+      storage_used_bytes: 0,
+      processes: [],
+      capabilities: {
+        system_metrics: false,
+        process_inventory: false,
+        process_termination: false,
+        service_control: false
+      }
+    };
+  }
+}
+
+function bytes(value: number): string {
+  if (!value) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let amount = value;
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) {
+    amount /= 1024;
+    unit++;
+  }
+  return amount.toFixed(1) + " " + units[unit];
+}
+
+function percent(used: number, total: number): number {
+  return total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
+}
+
+function duration(seconds: number): string {
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return days + "d " + hours + "h " + minutes + "m";
+}
+
+function MetricCard(props: { title: string; value: string; detail: string; amount: number }) {
+  return (
+    <View class="flex-1 rounded-2xl border border-border bg-card p-4" style={{ gap: 10, minWidth: 140 }}>
+      <Text class="text-sm text-muted-foreground">{props.title}</Text>
+      <Text class="text-2xl font-semibold text-foreground">{props.value}</Text>
+      <View class="h-2 overflow-hidden rounded-full bg-muted">
+        <View class="h-2 rounded-full bg-primary" style={{ width: props.amount + "%" }} />
+      </View>
+      <Text class="text-xs text-muted-foreground">{props.detail}</Text>
+    </View>
+  );
+}
+
+function NavItem(props: { title: string; active: boolean; onPress: () => void }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      class={props.active ? "w-full rounded-xl bg-primary px-3 py-3 text-left text-primary-foreground" : "w-full rounded-xl px-3 py-3 text-left text-muted-foreground"}
+    >
+      <Text class={props.active ? "font-semibold text-primary-foreground" : "text-foreground"}>{props.title}</Text>
+    </BaseButton>
+  );
+}
+
+function App() {
+  const snapshot = signal(readSnapshot());
+  const page = signal("Overview");
+  const refresh = () => snapshot.set(readSnapshot());
+  const pages = ["Overview", "Processes", "Hardware", "Storage", "Network", "Services", "Automation", "Security", "Settings"];
+  const mem = () => percent(snapshot().memory_used_bytes, snapshot().memory_total_bytes);
+  const disk = () => percent(snapshot().storage_used_bytes, snapshot().storage_total_bytes);
+
+  return (
+    <View class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <View class="flex-1" style={{ flexDirection: "row", gap: 0 }}>
+        <View class="border-r border-border bg-card p-3" style={{ width: 218, gap: 8 }}>
+          <View class="flex-row items-center gap-3 px-2 py-3">
+            <View class="h-10 w-10 items-center justify-center rounded-xl bg-primary">
+              <Text class="font-bold text-primary-foreground">SP</Text>
+            </View>
+            <View style={{ gap: 2 }}>
+              <Text class="font-bold text-foreground">SystemPilot</Text>
+              <Text class="text-xs text-muted-foreground">NATIVE CONTROL CENTER</Text>
+            </View>
+          </View>
+          <Text class="px-2 pb-1 text-xs font-semibold text-muted-foreground">WORKSPACE</Text>
+          <Each of={pages}>{(item) => <NavItem title={item()} active={page() === item()} onPress={() => page.set(item())} />}</Each>
+          <View class="mt-auto rounded-xl border border-border p-3" style={{ gap: 5 }}>
+            <Text class="text-xs font-semibold text-foreground">DEVICE</Text>
+            <Text class="text-xs text-muted-foreground">{snapshot().hostname}</Text>
+            <Text class="text-xs text-muted-foreground">{snapshot().platform}</Text>
+            <Text class="text-xs text-green-500">● Local-only session</Text>
+          </View>
+        </View>
+
+        <View class="flex-1" style={{ minWidth: 0 }}>
+          <View class="flex-row items-center justify-between border-b border-border px-5 py-4">
+            <View style={{ gap: 3 }}>
+              <Text class="text-xl font-bold text-foreground">{page()}</Text>
+              <Text class="text-xs text-muted-foreground">{snapshot().hostname} · Uptime {duration(snapshot().uptime_seconds)}</Text>
+            </View>
+            <BaseButton onPress={refresh} class="rounded-xl bg-primary px-4 py-2">
+              <Text class="font-semibold text-primary-foreground">↻ Refresh</Text>
+            </BaseButton>
+          </View>
+
+          <Scroll contentStyle={{ padding: 20, gap: 16 }}>
+            {page() === "Overview" ? (
+              <>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                  <MetricCard title="CPU LOAD" value={snapshot().cpu_percent.toFixed(1) + "%"} detail="Current aggregate utilization" amount={snapshot().cpu_percent} />
+                  <MetricCard title="MEMORY" value={bytes(snapshot().memory_used_bytes)} detail={bytes(snapshot().memory_total_bytes) + " total · " + mem().toFixed(0) + "% used"} amount={mem()} />
+                  <MetricCard title="STORAGE" value={bytes(snapshot().storage_used_bytes)} detail={bytes(snapshot().storage_total_bytes) + " total · " + disk().toFixed(0) + "% used"} amount={disk()} />
+                </View>
+
+                <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                  <View class="flex-row items-center justify-between">
+                    <Text class="font-semibold text-foreground">Top processes</Text>
+                    <BaseButton onPress={() => page.set("Processes")} class="rounded-lg px-3 py-2">
+                      <Text class="text-sm text-primary">View all →</Text>
+                    </BaseButton>
+                  </View>
+                  <View class="flex-row border-b border-border pb-2">
+                    <Text class="flex-1 text-xs text-muted-foreground">PROCESS</Text>
+                    <Text class="w-16 text-xs text-muted-foreground">PID</Text>
+                    <Text class="w-16 text-xs text-muted-foreground">CPU</Text>
+                    <Text class="w-20 text-xs text-muted-foreground">MEMORY</Text>
+                  </View>
+                  <Each of={snapshot().processes.slice(0, 6)}>{(proc) => (
+                    <View class="flex-row items-center border-b border-border py-2">
+                      <Text class="flex-1 text-sm text-foreground">{proc().name}</Text>
+                      <Text class="w-16 text-xs text-muted-foreground">{proc().pid}</Text>
+                      <Text class="w-16 text-xs text-foreground">{proc().cpu_percent.toFixed(1)}%</Text>
+                      <Text class="w-20 text-xs text-muted-foreground">{bytes(proc().memory_bytes)}</Text>
+                    </View>
+                  )}</Each>
+                  {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">No process details are available on this target.</Text> : null}
+                </View>
+
+                <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 8 }}>
+                  <Text class="font-semibold text-foreground">Capability status</Text>
+                  <Text class="text-sm text-muted-foreground">System metrics: {snapshot().capabilities.system_metrics ? "Available" : "Unavailable"}</Text>
+                  <Text class="text-sm text-muted-foreground">Process inventory: {snapshot().capabilities.process_inventory ? "Available" : "Unavailable"}</Text>
+                  <Text class="text-sm text-muted-foreground">Process termination: Disabled in MVP</Text>
+                  <Text class="text-sm text-muted-foreground">Service control: Disabled in MVP</Text>
+                  <Text class="text-xs text-muted-foreground">SystemPilot is read-only by default. Unsupported platform capabilities are never simulated.</Text>
+                </View>
+              </>
+            ) : page() === "Processes" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">Process inventory · read only</Text>
+                <Text class="text-xs text-muted-foreground">Sorted by CPU usage. Ending processes is intentionally unavailable in this MVP.</Text>
+                <Each of={snapshot().processes}>{(proc) => (
+                  <View class="flex-row items-center border-b border-border py-3">
+                    <View class="flex-1" style={{ gap: 3 }}>
+                      <Text class="text-sm font-semibold text-foreground">{proc().name}</Text>
+                      <Text class="text-xs text-muted-foreground">PID {proc().pid} · {proc().status}</Text>
+                    </View>
+                    <View style={{ width: 72, gap: 3 }}>
+                      <Text class="text-xs text-foreground">{proc().cpu_percent.toFixed(1)}% CPU</Text>
+                      <Text class="text-xs text-muted-foreground">{bytes(proc().memory_bytes)}</Text>
+                    </View>
+                  </View>
+                )}</Each>
+              </View>
+            ) : (
+              <View class="rounded-2xl border border-border bg-card p-5" style={{ gap: 8 }}>
+                <Text class="text-lg font-semibold text-foreground">{page()}</Text>
+                <Text class="text-sm text-muted-foreground">This module is planned for the next milestone. Its controls remain unavailable until a real, permission-aware native adapter is implemented for this platform.</Text>
+                <Text class="text-xs text-muted-foreground">No mock data · No background telemetry upload · No automatic elevation</Text>
+              </View>
+            )}
+            <Text class="text-xs text-muted-foreground">SYSTEMPILOT MVP · LOCAL-FIRST · READ-ONLY · Refresh samples on demand</Text>
+          </Scroll>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+mount(() => <Window id="main"><App /></Window>);
