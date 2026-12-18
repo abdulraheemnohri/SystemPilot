@@ -90,6 +90,12 @@ fn snapshot_json() -> String {
     });
     processes.truncate(40);
 
+    let has_processes = !processes.is_empty();
+    let has_cpu_cores = !cpu_cores.is_empty();
+    let has_disks = !disk_details.is_empty();
+    let has_network_interfaces = !network_interfaces.is_empty();
+    let has_temperature_sensors = sensors.iter().any(|sensor| sensor["temperature_celsius"].is_number());
+
     json!({
         "platform": std::env::consts::OS,
         "hostname": System::host_name().unwrap_or_else(|| "unknown-device".to_owned()),
@@ -106,11 +112,11 @@ fn snapshot_json() -> String {
         "processes": processes,
         "capabilities": {
             "system_metrics": true,
-            "process_inventory": !processes.is_empty(),
-            "cpu_core_inventory": !cpu_cores.is_empty(),
-            "disk_inventory": !disk_details.is_empty(),
-            "network_inventory": !network_interfaces.is_empty(),
-            "temperature_sensors": sensors.iter().any(|sensor| sensor["temperature_celsius"].is_number()),
+            "process_inventory": has_processes,
+            "cpu_core_inventory": has_cpu_cores,
+            "disk_inventory": has_disks,
+            "network_inventory": has_network_interfaces,
+            "temperature_sensors": has_temperature_sensors,
             "process_termination": false,
             "service_control": false
         }
