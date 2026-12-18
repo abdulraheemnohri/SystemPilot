@@ -626,6 +626,7 @@ function App() {
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
                 <Text class="font-semibold text-foreground">Mounted volumes</Text>
                 <Text class="text-xs text-muted-foreground">Capacity utilization · used and available percentages</Text>
+                <Text class="text-xs text-muted-foreground">Volume details · filesystem type and removable-media status when reported by the OS</Text>
                 <Each of={snapshot().disks}>{(disk) => (
                   <View class="border-b border-border py-3" style={{ gap: 5 }}>
                     <Text class="text-sm font-semibold text-foreground">{disk().name || disk().mount_point}</Text>
