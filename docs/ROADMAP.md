@@ -65,7 +65,7 @@
 - [ ] Add Android/iOS/macOS permission integration tests on physical/emulated targets
 - [ ] Add cross-platform NPU/TPU/DSP/VPU/FPGA detection through supported OS APIs and vendor SDKs without mandatory runtime dependencies
 - [x] Add native-boundary directory-consent regression test proving denied scans do not resolve or read the requested path
-- [ ] Add platform collector revocation tests proving protected OS sources are not opened after revocation
+- [x] Add native collector-gate regression tests proving denied source closures are never invoked; platform-specific OS-source instrumentation remains pending
 
 ## Milestone 5 — Release engineering
 - [ ] Platform-specific CI runners, SDK setup and artifact builds
