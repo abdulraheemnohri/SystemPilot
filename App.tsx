@@ -204,13 +204,13 @@ function MetricCard(props: { title: string; value: string; detail: string; amoun
 
 const NAV_GLYPHS: Record<string, string> = {
   Overview: "◫", Processes: "▤", Hardware: "▦", Storage: "▣", Network: "⌁",
-  History: "◷", Services: "⚙", Automation: "⌘", Security: "◇", Settings: "☷"
+  Files: "▤", History: "◷", Services: "⚙", Automation: "⌘", Security: "◇", Settings: "☷"
 };
 
 function NavItem(props: { title: string; active: boolean; onPress: () => void }) {
   const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton onPress={props.onPress} class={props.active ? "w-full rounded-xl border border-primary/20 bg-primary/10 px-3 py-3 text-left" : "w-full rounded-xl px-3 py-3 text-left"}>
+    <BaseButton accessibilityLabel={props.title} accessibilityHint={"Open " + props.title + " page"} selected={props.active} onPress={props.onPress} class={props.active ? "w-full rounded-xl border border-primary/20 bg-primary/10 px-3 py-3 text-left" : "w-full rounded-xl px-3 py-3 text-left"}>
       <View class="flex-row items-center gap-3">
         <View class={props.active ? "h-8 w-8 items-center justify-center rounded-lg bg-primary" : "h-8 w-8 items-center justify-center rounded-lg bg-muted"}>
           <Text class={props.active ? "font-semibold text-primary-foreground" : "font-semibold text-muted-foreground"}>{glyph}</Text>
@@ -225,7 +225,7 @@ function NavItem(props: { title: string; active: boolean; onPress: () => void })
 function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
   const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "w-1/3 rounded-xl px-2 py-2 text-center"}>
+    <BaseButton accessibilityLabel={props.title} accessibilityHint={"Open " + props.title + " page"} selected={props.active} onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "w-1/3 rounded-xl px-2 py-2 text-center"}>
       <View class="items-center" style={{ gap: 3 }}>
         <Text class={props.active ? "font-semibold text-primary" : "text-muted-foreground"}>{glyph}</Text>
         <Text class={props.active ? "text-xs font-semibold text-primary" : "text-xs text-foreground"}>{props.title}</Text>
