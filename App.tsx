@@ -163,9 +163,9 @@ type Snapshot = {
   };
 };
 
-function readSnapshot(): Snapshot {
+function readSnapshot(grants: PermissionMap): Snapshot {
   try {
-    return JSON.parse(SystemInfo.snapshot()) as Snapshot;
+    return JSON.parse(SystemInfo.snapshotWithPermissions(JSON.stringify(grants))) as Snapshot;
   } catch {
     return {
       platform: "unknown",
