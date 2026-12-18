@@ -17,6 +17,7 @@
 - [x] Best-effort temperature sensor inventory
 - [x] Network interface counters and mounted volume capacity
 - [x] Linux GPU identity/VRAM, best-effort NPU/TPU/DSP/FPGA accelerator identification, battery and TCP/UDP endpoint inventory
+- [x] Separate accelerator hardware detection from unverified runtime and unavailable utilization status
 - [x] Bounded directory usage analysis with symlink skipping and traversal limits
 - [ ] OS-managed background sampling service, subject to platform lifecycle rules
 

@@ -111,3 +111,8 @@ The following operations are not grantable: process termination; service start, 
 ## Operating-system permission diagnostics
 
 Native snapshots expose a versioned, read-only permission diagnostic payload. Linux reports effective UID/capability and procfs/sysfs readability. Windows reports token integrity using read-only token-group inspection. macOS TCC, Android runtime permissions, iOS privacy authorization and Android/iOS document-picker grants remain explicitly not_checked until their native UI/framework bridges are integrated. Web reports host permission diagnostics as unsupported. These diagnostics never request access or elevate the process.
+
+
+## Accelerator reporting boundaries
+
+SystemPilot distinguishes hardware discovery from execution support. Linux accelerator records include `runtime_status: not_checked` and `utilization_status: not_exposed` until a compatible vendor runtime and a supported telemetry API are independently verified. Detection alone never claims that an NPU/TPU/DSP/FPGA can execute a model. No TOPS, utilization, memory capacity, or runtime compatibility is fabricated.

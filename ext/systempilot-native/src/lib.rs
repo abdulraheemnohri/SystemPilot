@@ -235,6 +235,9 @@ fn linux_accelerator_inventory() -> Vec<serde_json::Value> {
             "kind": kind, "name": name, "vendor": vendor,
             "vendor_id": vendor_id, "device_id": device_id,
             "driver": driver, "interface": interface,
+            "runtime_status": "not_checked",
+            "runtime_detail": "Device discovery does not verify a compatible vendor runtime or driver stack.",
+            "utilization_status": "not_exposed",
             "source": canonical.to_string_lossy()
         }));
     }
@@ -531,6 +534,12 @@ mod diagnostics_tests {
         assert_eq!(classify_linux_accelerator("0x8086", "0x120000", "ivpu"), Some("NPU"));
         assert_eq!(classify_linux_accelerator("0x10ee", "0x000000", "xilinx"), Some("FPGA"));
         assert_eq!(classify_linux_accelerator("0xffff", "0x030000", "unknown"), None);
+        let inventory = linux_accelerator_inventory();
+        for device in inventory {
+            assert_eq!(device["runtime_status"], "not_checked");
+            assert_eq!(device["utilization_status"], "not_exposed");
+            assert!(device["runtime_detail"].as_str().unwrap().contains("does not verify"));
+        }
     }
 
     #[test]

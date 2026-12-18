@@ -22,6 +22,7 @@ test("hardware, storage and network screens expose native inventories", async ()
   expect(app.texts()).toContain("Temperature sensors");
   expect(app.texts()).toContain("AI & compute accelerators");
   expect(app.texts()).toContain("Read-only device discovery");
+  expect(app.texts()).toContain("Runtime compatibility and live utilization are reported separately.");
 
   await app.press("Storage");
   expect(app.texts()).toContain("Mounted volumes");

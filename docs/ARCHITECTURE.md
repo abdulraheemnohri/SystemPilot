@@ -91,3 +91,8 @@ The native snapshot includes a versioned permission diagnostic payload using sch
 - Web reports host permission diagnostics as unsupported.
 
 Diagnostics never launch permission prompts, elevate, write system settings, or change the effective user.
+
+
+## Accelerator runtime and telemetry contract
+
+Each discovered Linux accelerator includes an explicit `runtime_status` of `not_checked`, a `runtime_detail` explanation, and `utilization_status` of `not_exposed`. These are independent from physical device discovery. A vendor/device signature or kernel driver name is not proof that an inference runtime is installed, compatible, or usable. Live utilization and memory metrics remain absent until a public, supported OS/vendor API is implemented and tested. Never infer TOPS or execution capability from PCI identity.

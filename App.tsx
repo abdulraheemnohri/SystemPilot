@@ -20,7 +20,7 @@ type NetworkRow = { name: string; received_total_bytes: number; transmitted_tota
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
 type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null };
-type AcceleratorRow = { kind: string; name: string; vendor: string; vendor_id: string; device_id: string; driver: string; interface: string; source: string };
+type AcceleratorRow = { kind: string; name: string; vendor: string; vendor_id: string; device_id: string; driver: string; interface: string; runtime_status?: string; runtime_detail?: string; utilization_status?: string; source: string };
 type ConnectionRow = { protocol: string; local_address: string; remote_address: string; state: string };
 type ServiceRow = { name: string; source: string; state: string };
 type StartupRow = { name: string; source: string; enabled: boolean };
@@ -569,7 +569,7 @@ function App() {
                 )}</Each>
                 {snapshot().gpu_devices.length === 0 ? <Text class="text-xs text-muted-foreground">GPU inventory is not exposed by this platform adapter. Utilization is not reported.</Text> : null}
                 <Text class="font-semibold text-foreground">AI & compute accelerators</Text>
-                <Text class="text-xs text-muted-foreground">Read-only device discovery · no benchmark or accelerator workload is launched.</Text>
+                <Text class="text-xs text-muted-foreground">Read-only device discovery · runtime compatibility and live utilization are reported separately. No benchmark or accelerator workload is launched.</Text>
                 <Each of={snapshot().accelerator_devices}>{(accelerator) => (
                   <View class="border-b border-border py-2" style={{ gap: 4 }}>
                     <View class="flex-row items-center justify-between">
@@ -578,6 +578,8 @@ function App() {
                     </View>
                     <Text class="text-xs text-muted-foreground">{accelerator().vendor} · Driver {accelerator().driver} · {accelerator().interface}</Text>
                     <Text class="text-xs text-muted-foreground">Vendor {accelerator().vendor_id || "Unknown"} · Device {accelerator().device_id || "Unknown"}</Text>
+                    <Text class="text-xs text-muted-foreground">Runtime: {accelerator().runtime_status || "not_checked"} · Utilization: {accelerator().utilization_status || "not_exposed"}</Text>
+                    <Text class="text-xs text-muted-foreground">{accelerator().runtime_detail || "Hardware detection does not confirm model execution support."}</Text>
                   </View>
                 )}</Each>
                 {snapshot().accelerator_devices.length === 0 ? <Text class="text-xs text-muted-foreground">{snapshot().accelerator_inventory_status === "denied" ? "Accelerator inventory permission has not been granted." : snapshot().accelerator_inventory_status === "unsupported" ? "Accelerator discovery is not implemented for this platform adapter yet." : "No supported accelerator was detected through the available operating-system interfaces."}</Text> : null}
