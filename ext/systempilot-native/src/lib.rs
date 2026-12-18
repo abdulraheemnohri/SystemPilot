@@ -1051,6 +1051,53 @@ mod directory_tests {
         assert_eq!(value["supported"], true);
         assert!(value["error"].is_string());
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn directory_scan_marks_depth_limited_results_as_partial() {
+        use std::{fs, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root: PathBuf = std::env::temp_dir().join(format!("systempilot-depth-{}-{nonce}", std::process::id()));
+        let mut current = root.clone();
+        for depth in 0..7 {
+            fs::create_dir_all(&current).unwrap();
+            fs::write(current.join(format!("depth-{depth}.txt")), b"depth").unwrap();
+            current.push(format!("child-{depth}"));
+        }
+
+        let value: serde_json::Value = serde_json::from_str(
+            &directory_usage_json(root.to_string_lossy().to_string())
+        ).unwrap();
+        assert_eq!(value["supported"], true);
+        assert_eq!(value["max_depth"], 5);
+        assert_eq!(value["truncated"], true);
+        assert!(value["file_count"].as_u64().unwrap() <= 6);
+        assert_eq!(value["follows_symlinks"], false);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn directory_scan_does_not_count_files_reached_only_through_symlinks() {
+        use std::{fs, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root: PathBuf = std::env::temp_dir().join(format!("systempilot-symlink-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(root.join("real")).unwrap();
+        fs::write(root.join("real").join("inside.txt"), b"safe").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("real"), root.join("linked")).unwrap();
+
+        let value: serde_json::Value = serde_json::from_str(
+            &directory_usage_json(root.to_string_lossy().to_string())
+        ).unwrap();
+        assert_eq!(value["supported"], true);
+        assert_eq!(value["file_count"], 1);
+        assert_eq!(value["total_bytes"], 4);
+        assert_eq!(value["follows_symlinks"], false);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[cfg(target_arch = "wasm32")]
     #[test]
     fn directory_scan_reports_unsupported() {
