@@ -43,12 +43,7 @@ function readSnapshot(): Snapshot {
       storage_total_bytes: 0,
       storage_used_bytes: 0,
       processes: [],
-      capabilities: {
-        system_metrics: false,
-        process_inventory: false,
-        process_termination: false,
-        service_control: false
-      }
+      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false }
     };
   }
 }
@@ -58,10 +53,7 @@ function bytes(value: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let amount = value;
   let unit = 0;
-  while (amount >= 1024 && unit < units.length - 1) {
-    amount /= 1024;
-    unit++;
-  }
+  while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
   return amount.toFixed(1) + " " + units[unit];
 }
 
@@ -91,10 +83,7 @@ function MetricCard(props: { title: string; value: string; detail: string; amoun
 
 function NavItem(props: { title: string; active: boolean; onPress: () => void }) {
   return (
-    <BaseButton
-      onPress={props.onPress}
-      class={props.active ? "w-full rounded-xl bg-primary px-3 py-3 text-left text-primary-foreground" : "w-full rounded-xl px-3 py-3 text-left text-muted-foreground"}
-    >
+    <BaseButton onPress={props.onPress} class={props.active ? "w-full rounded-xl bg-primary px-3 py-3 text-left text-primary-foreground" : "w-full rounded-xl px-3 py-3 text-left text-muted-foreground"}>
       <Text class={props.active ? "font-semibold text-primary-foreground" : "text-foreground"}>{props.title}</Text>
     </BaseButton>
   );
@@ -150,13 +139,10 @@ function App() {
                   <MetricCard title="MEMORY" value={bytes(snapshot().memory_used_bytes)} detail={bytes(snapshot().memory_total_bytes) + " total · " + mem().toFixed(0) + "% used"} amount={mem()} />
                   <MetricCard title="STORAGE" value={bytes(snapshot().storage_used_bytes)} detail={bytes(snapshot().storage_total_bytes) + " total · " + disk().toFixed(0) + "% used"} amount={disk()} />
                 </View>
-
                 <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
                   <View class="flex-row items-center justify-between">
                     <Text class="font-semibold text-foreground">Top processes</Text>
-                    <BaseButton onPress={() => page.set("Processes")} class="rounded-lg px-3 py-2">
-                      <Text class="text-sm text-primary">View all →</Text>
-                    </BaseButton>
+                    <BaseButton onPress={() => page.set("Processes")} class="rounded-lg px-3 py-2"><Text class="text-sm text-primary">View all →</Text></BaseButton>
                   </View>
                   <View class="flex-row border-b border-border pb-2">
                     <Text class="flex-1 text-xs text-muted-foreground">PROCESS</Text>
@@ -174,7 +160,6 @@ function App() {
                   )}</Each>
                   {snapshot().processes.length === 0 ? <Text class="text-sm text-muted-foreground">No process details are available on this target.</Text> : null}
                 </View>
-
                 <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 8 }}>
                   <Text class="font-semibold text-foreground">Capability status</Text>
                   <Text class="text-sm text-muted-foreground">System metrics: {snapshot().capabilities.system_metrics ? "Available" : "Unavailable"}</Text>
@@ -216,4 +201,4 @@ function App() {
   );
 }
 
-mount(() => <Window id="main"><App /></Window>);
+mount(() => <Window id="main">{App}</Window>);
