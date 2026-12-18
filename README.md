@@ -82,7 +82,7 @@ nsh package --target web
 
 ## Current limitations
 
-This is the first MVP implementation, not a full system-control suite. Linux GPU identity/VRAM, PCI/Linux accel-class AI accelerator discovery (including recognized NPU, TPU, DSP and FPGA vendor/driver signatures), battery capacity/status and TCP/UDP socket inventories are best-effort. Accelerator utilization, TOPS, memory bandwidth and active inference workloads are not reported. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Other platform-specific hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
+SystemPilot is an actively developed read-only monitoring MVP, not a full system-control suite. Linux GPU identity/VRAM, PCI/Linux accelerator discovery (including recognized NPU, TPU, DSP and FPGA signatures), battery capacity/status and TCP/UDP socket inventories are best-effort. Windows performs best-effort PnP/CIM accelerator discovery; Android and macOS infer integrated accelerator families from SoC/chip identity. These heuristics do not verify inference runtime support. Accelerator utilization, TOPS, memory bandwidth and active inference workloads are not reported. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Android/iOS native permission bridges and richer hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
 
 
 ## Additional monitoring
@@ -93,17 +93,17 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 ## Management and automation
 
 - **Storage analyzer:** enter an absolute directory path on native targets. The scanner skips symlinks and is bounded to 5,000 entries and depth 5; capped results are explicitly marked partial.
-- **Services:** Linux systemd unit-file inventory only. A present unit file is not reported as running; service control is intentionally excluded.
-- **Startup:** Linux XDG autostart entry inventory. Entries are never changed or executed.
-- **Automation:** opt-in local CPU ≥80%, memory ≥85% and storage ≥90% alerts, evaluated during foreground snapshots.
+- **Services:** Linux systemd unit-file inventory, Windows read-only Service Control Manager state inventory, and macOS read-only launchctl loaded-job inventory. These are inventories only; no service is started, stopped, enabled or disabled.
+- **Startup:** Linux XDG autostart, Windows Registry Run-key and macOS LaunchAgents/LaunchDaemons inventories. Entries are never changed or executed.
+- **Automation:** opt-in local CPU ≥80%, memory ≥85% and storage ≥90% alerts, evaluated during foreground snapshots only.
 - **Security:** local app-event audit history (up to 100 events), not an OS-wide security audit log.
 - **Keyboard:** refresh and page-navigation shortcuts via NSH keymap; shortcuts do not fire while text fields are being edited.
-- **Languages:** English is the default. Offline interface language choices include Urdu, Arabic, Spanish and French. A built-in translation dictionary localizes shared UI labels and messages; untranslated text falls back to English. The preference is stored locally and included in settings backup.
+- **Interface language:** English only. No language selector, translation dictionary or RTL layout is included.
 
 
 ## User-controlled permissions
 
-All 16 optional app capabilities start denied on a fresh installation. The Settings page provides individual grant/revoke controls and stores the permission profile locally; settings backup can include this profile when clipboard access is enabled by the user. These controls are app-level consent preferences, not substitutes for OS permissions. Native platform adapters must still obey Android/iOS sandbox and runtime permissions, macOS privacy controls, Windows account/UAC boundaries and Linux file/device permissions. The Permission Center exposes each app-consent setting and clearly labels OS authorization as not checked. Native collection-boundary enforcement is implemented; per-OS permission request/status adapters remain explicit roadmap work.
+All 16 optional app capabilities start denied on a fresh installation. The Settings page provides individual grant/revoke controls and stores the permission profile locally; settings backup can include this profile when clipboard access is enabled by the user. Importing a profile also clears dependent UI state when a capability is denied. These controls are app-level consent preferences, not substitutes for OS permissions. Native platform adapters must still obey Android/iOS sandbox and runtime permissions, macOS privacy controls, Windows account/UAC boundaries and Linux file/device permissions. The Permission Center exposes each app-consent setting and clearly labels OS authorization separately. Native collection-boundary enforcement is implemented; per-OS permission request/status adapters remain explicit roadmap work.
 
 The following operations are not grantable: process termination; service start, stop, enable or disable; startup modification; firewall mutation; automatic elevation; or remote telemetry upload. Windows service-state inventory uses read-only Service Control Manager queries. No startup registry values are changed.
 
