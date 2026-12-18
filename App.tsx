@@ -376,8 +376,9 @@ function App() {
       history.set(permitted ? (safe.length ? safe : [toResourceSample(snapshot())]) : []);
       historyStatus.set(!permitted ? "Local history permission is disabled" : safe.length ? "History restored from this device" : "No saved samples yet");
     } catch {
-      history.set([toResourceSample(initialSnapshot)]);
-      historyStatus.set("Saved history could not be read");
+      const permitted = permissions().local_history;
+      history.set(permitted ? [toResourceSample(snapshot())] : []);
+      historyStatus.set(!permitted ? "Local history permission is disabled" : "Saved history could not be read");
     }
     historyReady.set(true);
   }).catch(() => {
