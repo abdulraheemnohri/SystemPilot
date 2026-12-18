@@ -21,7 +21,7 @@
 - [x] Storage volume inventory and capacity breakdown
 - [x] Linux sysfs GPU inventory (device IDs and VRAM where exposed); other platforms report unavailable
 - [x] Linux sysfs battery status and capacity; other platforms report unavailable
-- [x] Linux directory usage analyzer with explicit path entry, symlink skipping, depth and entry caps; other targets report unsupported
+- [x] Native directory usage analyzer with explicit path entry, symlink skipping, depth and entry caps; web reports unsupported
 - [ ] OS-managed persistent sampling service (background execution remains platform-specific)
 
 ## Milestone 2 — System management

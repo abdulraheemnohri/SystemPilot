@@ -232,7 +232,7 @@ function App() {
   const scanDirectory = () => {
     const path = directoryPath().trim();
     if (!path) { directoryStatus.set("Enter an absolute directory path first."); return; }
-    try { const result = JSON.parse(SystemInfo.directory_usage(path)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
+    try { const result = JSON.parse(SystemInfo.directoryUsage(path)) as DirectoryReport; directoryReport.set(result); directoryStatus.set(result.error ? result.error : result.supported ? (result.truncated ? "Scan reached its safety limit; totals are partial." : "Directory scan completed.") : "Directory analysis is not supported on this platform."); recordAudit("Directory scan: " + path + (result.error ? " (error)" : "")); }
     catch { directoryReport.set(null); directoryStatus.set("Directory scan failed; check the path and permissions."); }
   };
   const refresh = () => {

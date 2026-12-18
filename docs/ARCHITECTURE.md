@@ -61,7 +61,7 @@ Host operating system APIs
 
 - systemd inventory enumerates unit files in standard systemd unit directories. It does not infer active/running state and never calls systemctl or changes units.
 - Startup inventory reads XDG autostart .desktop entries from user and system directories. It reports metadata only; it does not launch or modify startup apps.
-- Directory analysis accepts an explicit absolute path from the user, canonicalizes it, skips symlinks, caps traversal at 5,000 entries and depth 5, and reports partial results when capped. It never writes or deletes files.
+- Directory analysis accepts an explicit path from the user on native targets, canonicalizes it, skips symlinks, caps traversal at 5,000 entries and depth 5, and reports partial results when capped. The web target reports unsupported. It never writes or deletes files.
 - Local automation evaluates CPU (80%), memory (85%) and storage (90%) thresholds on foreground snapshots only. It is not a persistent background service.
 - The local activity log records SystemPilot app events, not OS-wide security events.
 - Keyboard shortcuts use NSH's shared keymap and are disabled while editing text. Urdu translation currently covers navigation labels only.

@@ -202,7 +202,7 @@ fn linux_services_and_startup() -> (Vec<serde_json::Value>, Vec<serde_json::Valu
     (services, startup)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(not(target_arch = "wasm32"))]
 fn directory_usage_json(raw_path: String) -> String {
     use serde_json::json;
     use std::{fs, path::PathBuf};
@@ -248,7 +248,7 @@ fn directory_usage_json(raw_path: String) -> String {
         "max_entries": MAX_ENTRIES, "max_depth": MAX_DEPTH, "follows_symlinks": false}).to_string()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_arch = "wasm32")]
 fn directory_usage_json(path: String) -> String {
     serde_json::json!({"supported": false, "path": path, "total_bytes": 0, "file_count": 0,
         "directory_count": 0, "truncated": false, "error": "Directory analysis is currently implemented only for Linux"}).to_string()
@@ -300,14 +300,14 @@ mod tests {
 #[cfg(test)]
 mod directory_tests {
     use super::*;
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn directory_scan_rejects_missing_paths_without_panicking() {
         let value: serde_json::Value = serde_json::from_str(&directory_usage_json("/this/path/should/not/exist/systempilot".into())).unwrap();
         assert_eq!(value["supported"], true);
         assert!(value["error"].is_string());
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_arch = "wasm32")]
     #[test]
     fn directory_scan_reports_unsupported() {
         let value: serde_json::Value = serde_json::from_str(&directory_usage_json("C:/".into())).unwrap();

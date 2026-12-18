@@ -90,7 +90,7 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 
 ## Management and automation
 
-- **Storage analyzer:** enter an absolute Linux directory path. The scanner skips symlinks and is bounded to 5,000 entries and depth 5; capped results are explicitly marked partial.
+- **Storage analyzer:** enter an absolute directory path on native targets. The scanner skips symlinks and is bounded to 5,000 entries and depth 5; capped results are explicitly marked partial.
 - **Services:** Linux systemd unit-file inventory only. A present unit file is not reported as running; service control is intentionally excluded.
 - **Startup:** Linux XDG autostart entry inventory. Entries are never changed or executed.
 - **Automation:** opt-in local CPU ≥80%, memory ≥85% and storage ≥90% alerts, evaluated during foreground snapshots.
