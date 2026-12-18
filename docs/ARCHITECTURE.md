@@ -131,3 +131,5 @@ Regression fixes: the Windows PowerShell command now borrows the generated scrip
 - Directory access remains subject to OS permissions and application sandbox restrictions. App-level consent does not grant additional OS access.
 
 The Windows adapter passes the generated PowerShell script as an owned process argument using chained `Command::arg` calls. The macOS battery parser regression fixture contains an actual newline between pmset header and battery row.
+
+Settings profile import revokes directory-analysis results and clears the file explorer listing whenever the imported profile denies that capability.
