@@ -176,6 +176,27 @@ fn snapshot_json(grants: &PermissionSet) -> String {
 }
 
 
+#[cfg(not(target_arch = "wasm32"))]
+fn classify_windows_accelerator(name: &str, driver: &str, class: &str, vendor: &str) -> Option<&'static str> {
+    let haystack = format!("{name} {driver} {class} {vendor}").to_ascii_lowercase();
+    if haystack.contains("edgetpu") || haystack.contains("coral") || haystack.contains("tpu") {
+        Some("TPU")
+    } else if haystack.contains("hexagon") || haystack.contains("dsp") {
+        Some("DSP")
+    } else if haystack.contains("fpga") || haystack.contains("xilinx") || haystack.contains("altera") {
+        Some("FPGA")
+    } else if haystack.contains("hailo") || haystack.contains("npu") || haystack.contains("neural processing")
+        || haystack.contains("amdxdna") || haystack.contains("ivpu") || haystack.contains("computeaccelerator") {
+        Some("NPU")
+    } else if haystack.contains("vpu") || haystack.contains("movidius") {
+        Some("VPU")
+    } else if haystack.contains("ai accelerator") || haystack.contains("accelerator") {
+        Some("AI accelerator")
+    } else {
+        None
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn windows_accelerator_inventory() -> Vec<serde_json::Value> {
     use serde_json::{json, Value};
@@ -194,7 +215,7 @@ $items | Select-Object @{n='name';e={$_.Name}}, @{n='vendor';e={$_.Manufacturer}
   @{n='class';e={$_.PNPClass}} | ConvertTo-Json -Compress
 "#;
     let output = match Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output() {
             Ok(output) if output.status.success() => output,
             _ => return Vec::new(),
@@ -215,22 +236,10 @@ $items | Select-Object @{n='name';e={$_.Name}}, @{n='vendor';e={$_.Manufacturer}
         let device_id = item["device_id"].as_str().unwrap_or("").trim();
         let driver = item["driver"].as_str().unwrap_or("unknown").trim();
         let class = item["class"].as_str().unwrap_or("").trim();
-        let haystack = format!("{} {} {} {}", name, driver, class, vendor).to_ascii_lowercase();
-        let kind = if haystack.contains("tpu") || haystack.contains("edgetpu") || haystack.contains("coral") {
-            "TPU"
-        } else if haystack.contains("dsp") || haystack.contains("hexagon") {
-            "DSP"
-        } else if haystack.contains("fpga") {
-            "FPGA"
-        } else if haystack.contains("vpu") {
-            "VPU"
-        } else {
-            "NPU"
-        };
+        let Some(kind) = classify_windows_accelerator(name, driver, class, vendor) else { continue; };
         let extract_id = |needle: &str| -> String {
             let upper = device_id.to_ascii_uppercase();
-            upper.find(needle).and_then(|index| upper.get(index + needle.len()..index + needle.len() + 4))
-                .unwrap_or("").to_owned()
+            upper.split_once(needle).map(|(_, tail)| tail.chars().take(4).collect()).unwrap_or_default()
         };
         devices.push(json!({
             "kind": kind, "name": name, "vendor": vendor,
@@ -612,6 +621,15 @@ mod diagnostics_tests {
             assert_eq!(device["utilization_status"], "not_exposed");
             assert!(device["runtime_detail"].as_str().unwrap().contains("does not verify"));
         }
+    }
+
+    #[test]
+    fn windows_accelerator_classifier_uses_known_signatures_and_ignores_generic_devices() {
+        assert_eq!(classify_windows_accelerator("Google Coral Edge TPU", "edgetpu", "System", "Google"), Some("TPU"));
+        assert_eq!(classify_windows_accelerator("Qualcomm Hexagon", "q6", "System", "Qualcomm"), Some("DSP"));
+        assert_eq!(classify_windows_accelerator("Hailo-8 AI Processor", "hailo", "ComputeAccelerator", "Hailo"), Some("NPU"));
+        assert_eq!(classify_windows_accelerator("Intel Movidius VPU", "myriad", "System", "Intel"), Some("VPU"));
+        assert_eq!(classify_windows_accelerator("Generic PCI Device", "pci", "System", "Unknown"), None);
     }
 
     #[test]

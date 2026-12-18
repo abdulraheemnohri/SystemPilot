@@ -30,6 +30,7 @@
 - [x] Local app-event audit history
 - [ ] Expand native GPU, AI accelerator, battery, service and startup adapters on macOS, Android and iOS; validate on real devices
 - [x] Add best-effort read-only Windows PnP/CIM accelerator discovery with explicit runtime-not-checked status
+- [x] Add cross-platform unit coverage for Windows accelerator family classification and unknown-device rejection
 - [ ] File explorer and richer disk analysis (read-only)
 
 ## Milestone 3 — Automation and extensibility
