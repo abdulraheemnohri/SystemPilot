@@ -5,8 +5,11 @@
 ## MVP scope
 
 - Native Shell TSX application shell with responsive navigation.
-- Rust native module for point-in-time CPU, memory, storage, uptime, hostname and process inventory.
+- Rust native module for CPU, memory, CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
 - Read-only process list, sorted by CPU usage.
+- Hardware page with per-core utilization/frequency and OS-exposed temperature sensors.
+- Storage page with mounted volume, filesystem and capacity details.
+- Network page with per-interface cumulative receive/transmit counters (not throughput rates).
 - Capability flags so unsupported functions are not presented as available.
 - Web/WASM fallback explicitly reports host telemetry as unavailable.
 - Unit tests for the native snapshot and NSH headless UI tests.
@@ -74,4 +77,4 @@ nsh package --target web
 
 ## Current limitations
 
-This is the first MVP implementation, not a full system-control suite. GPU, temperature, battery health, network sockets, services, startup entries, storage breakdown and automation are not yet implemented. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
+This is the first MVP implementation, not a full system-control suite. GPU, battery health, network sockets, services, startup entries, directory-level storage analysis and automation are not yet implemented. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. Android/iOS expose only information permitted by their public APIs. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.

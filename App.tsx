@@ -11,6 +11,11 @@ type ProcessRow = {
   status: string;
 };
 
+type CpuCore = { index: number; name: string; usage_percent: number; frequency_mhz: number };
+type DiskRow = { name: string; mount_point: string; file_system: string; total_bytes: number; available_bytes: number; used_bytes: number };
+type NetworkRow = { name: string; received_total_bytes: number; transmitted_total_bytes: number };
+type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
+
 type Snapshot = {
   platform: string;
   hostname: string;
@@ -20,12 +25,20 @@ type Snapshot = {
   memory_used_bytes: number;
   storage_total_bytes: number;
   storage_used_bytes: number;
+  cpu_cores: CpuCore[];
+  disks: DiskRow[];
+  network_interfaces: NetworkRow[];
+  temperature_sensors: SensorRow[];
   processes: ProcessRow[];
   capabilities: {
     system_metrics: boolean;
     process_inventory: boolean;
     process_termination: boolean;
     service_control: boolean;
+    cpu_core_inventory: boolean;
+    disk_inventory: boolean;
+    network_inventory: boolean;
+    temperature_sensors: boolean;
   };
 };
 
@@ -42,8 +55,12 @@ function readSnapshot(): Snapshot {
       memory_used_bytes: 0,
       storage_total_bytes: 0,
       storage_used_bytes: 0,
+      cpu_cores: [],
+      disks: [],
+      network_interfaces: [],
+      temperature_sensors: [],
       processes: [],
-      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false }
+      capabilities: { system_metrics: false, process_inventory: false, process_termination: false, service_control: false, cpu_core_inventory: false, disk_inventory: false, network_inventory: false, temperature_sensors: false }
     };
   }
 }
@@ -89,6 +106,14 @@ function NavItem(props: { title: string; active: boolean; onPress: () => void })
   );
 }
 
+function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
+  return (
+    <BaseButton onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl bg-primary px-2 py-3 text-center text-primary-foreground" : "w-1/3 rounded-xl px-2 py-3 text-center text-muted-foreground"}>
+      <Text class={props.active ? "text-xs font-semibold text-primary-foreground" : "text-xs text-foreground"}>{props.title}</Text>
+    </BaseButton>
+  );
+}
+
 function App() {
   const snapshot = signal(readSnapshot());
   const page = signal("Overview");
@@ -99,8 +124,8 @@ function App() {
 
   return (
     <View class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <View class="flex-1" style={{ flexDirection: "row", gap: 0 }}>
-        <View class="border-r border-border bg-card p-3" style={{ width: 218, gap: 8 }}>
+      <View class="flex-1 flex-col md:flex-row" style={{ gap: 0 }}>
+        <View class="hidden border-r border-border bg-card p-3 md:flex" style={{ width: 218, gap: 8 }}>
           <View class="flex-row items-center gap-3 px-2 py-3">
             <View class="h-10 w-10 items-center justify-center rounded-xl bg-primary">
               <Text class="font-bold text-primary-foreground">SP</Text>
@@ -118,6 +143,10 @@ function App() {
             <Text class="text-xs text-muted-foreground">{snapshot().platform}</Text>
             <Text class="text-xs text-green-500">● Local-only session</Text>
           </View>
+        </View>
+
+        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden">
+          <Each of={pages}>{(item) => <MobileNavItem title={item()} active={page() === item()} onPress={() => page.set(item())} />}</Each>
         </View>
 
         <View class="flex-1" style={{ minWidth: 0 }}>
@@ -186,10 +215,68 @@ function App() {
                   </View>
                 )}</Each>
               </View>
+            ) : page() === "Hardware" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">CPU cores</Text>
+                <Each of={snapshot().cpu_cores}>{(core) => (
+                  <View class="border-b border-border py-2" style={{ gap: 5 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-sm text-foreground">{core().name || "Core " + core().index}</Text>
+                      <Text class="text-xs text-muted-foreground">{core().usage_percent.toFixed(1)}% · {core().frequency_mhz} MHz</Text>
+                    </View>
+                    <View class="h-2 overflow-hidden rounded-full bg-muted">
+                      <View class="h-2 rounded-full bg-primary" style={{ width: core().usage_percent + "%" }} />
+                    </View>
+                  </View>
+                )}</Each>
+                {snapshot().cpu_cores.length === 0 ? <Text class="text-sm text-muted-foreground">Per-core telemetry is unavailable on this target.</Text> : null}
+                <Text class="font-semibold text-foreground">Temperature sensors</Text>
+                <Each of={snapshot().temperature_sensors}>{(sensor) => (
+                  <View class="flex-row items-center justify-between border-b border-border py-2">
+                    <Text class="text-sm text-foreground">{sensor().label}</Text>
+                    <Text class="text-sm text-muted-foreground">{sensor().temperature_celsius == null ? "Unavailable" : sensor().temperature_celsius.toFixed(1) + " °C"}</Text>
+                  </View>
+                )}</Each>
+                {snapshot().temperature_sensors.length === 0 ? <Text class="text-sm text-muted-foreground">No temperature sensors were exposed by the operating system.</Text> : null}
+              </View>
+            ) : page() === "Storage" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">Mounted volumes</Text>
+                <Each of={snapshot().disks}>{(disk) => (
+                  <View class="border-b border-border py-3" style={{ gap: 5 }}>
+                    <Text class="text-sm font-semibold text-foreground">{disk().name || disk().mount_point}</Text>
+                    <Text class="text-xs text-muted-foreground">{disk().mount_point} · {disk().file_system || "Unknown filesystem"}</Text>
+                    <View class="h-2 overflow-hidden rounded-full bg-muted">
+                      <View class="h-2 rounded-full bg-primary" style={{ width: percent(disk().used_bytes, disk().total_bytes) + "%" }} />
+                    </View>
+                    <Text class="text-xs text-muted-foreground">{bytes(disk().used_bytes)} used · {bytes(disk().available_bytes)} free · {bytes(disk().total_bytes)} total</Text>
+                  </View>
+                )}</Each>
+                {snapshot().disks.length === 0 ? <Text class="text-sm text-muted-foreground">Volume inventory is unavailable on this target.</Text> : null}
+              </View>
+            ) : page() === "Network" ? (
+              <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
+                <Text class="font-semibold text-foreground">Network interfaces</Text>
+                <Text class="text-xs text-muted-foreground">Cumulative interface counters since the operating system started tracking them. These are not live throughput rates.</Text>
+                <Each of={snapshot().network_interfaces}>{(network) => (
+                  <View class="border-b border-border py-3" style={{ gap: 5 }}>
+                    <Text class="text-sm font-semibold text-foreground">{network().name}</Text>
+                    <View class="flex-row justify-between">
+                      <Text class="text-xs text-muted-foreground">↓ Received</Text>
+                      <Text class="text-xs text-foreground">{bytes(network().received_total_bytes)}</Text>
+                    </View>
+                    <View class="flex-row justify-between">
+                      <Text class="text-xs text-muted-foreground">↑ Transmitted</Text>
+                      <Text class="text-xs text-foreground">{bytes(network().transmitted_total_bytes)}</Text>
+                    </View>
+                  </View>
+                )}</Each>
+                {snapshot().network_interfaces.length === 0 ? <Text class="text-sm text-muted-foreground">Network interface counters are unavailable on this target.</Text> : null}
+              </View>
             ) : (
               <View class="rounded-2xl border border-border bg-card p-5" style={{ gap: 8 }}>
                 <Text class="text-lg font-semibold text-foreground">{page()}</Text>
-                <Text class="text-sm text-muted-foreground">This module is planned for the next milestone. Its controls remain unavailable until a real, permission-aware native adapter is implemented for this platform.</Text>
+                <Text class="text-sm text-muted-foreground">This module is planned for a later milestone. Controls remain unavailable until a real, permission-aware native adapter is implemented for this platform.</Text>
                 <Text class="text-xs text-muted-foreground">No mock data · No background telemetry upload · No automatic elevation</Text>
               </View>
             )}

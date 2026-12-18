@@ -9,7 +9,11 @@ NSH App Shell (App.tsx)
           ▼
 systempilot-native (Rust nshm)
   ├── SystemInfo.snapshot()
-  ├── sysinfo adapter (non-WASM)
+  ├── CPU core inventory and frequency
+  ├── process inventory (read-only)
+  ├── mounted disks and capacity
+  ├── network interface byte counters
+  ├── temperature sensors (best-effort)
   └── explicit unsupported capability report (WASM)
           │
           ▼
@@ -27,11 +31,11 @@ Host operating system APIs
 
 | Target | MVP behavior | Boundary |
 |---|---|---|
-| Windows | CPU, memory, disks, process inventory | No elevation or process termination |
-| Linux | CPU, memory, disks, process inventory | No privileged procfs or service writes |
-| macOS | Best-effort CPU, memory, disks, process inventory | Public APIs and user permissions |
-| Android | Best-effort telemetry permitted by Android APIs | Sandboxed; no cross-app process control |
-| iOS | Best-effort telemetry permitted by iOS APIs | Sandboxed; no arbitrary process inventory |
+| Windows | CPU, memory, disks, processes, network counters, sensors where exposed | No elevation or process termination |
+| Linux | CPU, memory, disks, processes, network counters, sensors where exposed | No privileged procfs or service writes |
+| macOS | Best-effort CPU, memory, disks, processes, network counters, sensors | Public APIs and user permissions |
+| Android | Best-effort CPU, memory, volumes and network counters | Sandboxed; process/sensor visibility varies by OS/device |
+| iOS | Best-effort CPU/memory and storage data where exposed | Sandboxed; no arbitrary process inventory; sensor visibility restricted |
 | Web | Explicitly unavailable host telemetry | Browser sandbox |
 | GPUI | Inherits host platform adapter | Validate on each desktop host |
 | TUI | Text UI where supported | Limited display/input capabilities |
