@@ -13,9 +13,13 @@
 ## Milestone 1 — Monitoring
 - [ ] Refresh cadence with cancellation and lifecycle ownership
 - [ ] Historical resource charts
-- [ ] GPU, temperature, battery and sensor adapters per platform
-- [ ] Network interfaces and traffic counters
-- [ ] Storage volumes and directory usage
+- [x] CPU core inventory and frequencies
+- [x] Temperature sensor inventory (best-effort OS sensor API)
+- [x] Network interfaces and cumulative traffic counters
+- [x] Storage volume inventory and capacity breakdown
+- [ ] GPU and battery telemetry adapters per platform
+- [ ] Directory usage analyzer
+- [ ] Persistent sampling service and historical resource charts
 
 ## Milestone 2 — System management
 - [ ] Process detail and safe termination with confirmation
