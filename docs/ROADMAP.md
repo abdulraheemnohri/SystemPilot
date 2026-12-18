@@ -112,3 +112,5 @@
 - No OS-managed background sampler is claimed until a platform service/worker is implemented and validated against OS lifecycle restrictions.
 - Plugin execution remains disabled until a signed manifest format, trust-root management, capability allow-list, revocation and sandbox enforcement are implemented and tested.
 - Release artifacts remain unverified until each target has a native build, signing configuration, install test and artifact retention workflow.
+
+- [x] Fix Windows PowerShell owned-String argument construction and macOS battery fixture newline before final platform verification.

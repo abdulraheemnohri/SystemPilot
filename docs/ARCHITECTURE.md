@@ -129,3 +129,5 @@ Regression fixes: the Windows PowerShell command now borrows the generated scrip
 - It returns names, entry kinds and file sizes only. It does not read file contents or expose write, rename, copy, move or delete operations.
 - Browser/WASM returns an explicit unsupported result. Android Storage Access Framework and iOS security-scoped document URLs still require their platform bridges; typed native paths are not a substitute for those user-mediated pickers.
 - Directory access remains subject to OS permissions and application sandbox restrictions. App-level consent does not grant additional OS access.
+
+The Windows adapter passes the generated PowerShell script as an owned process argument using chained `Command::arg` calls. The macOS battery parser regression fixture contains an actual newline between pmset header and battery row.

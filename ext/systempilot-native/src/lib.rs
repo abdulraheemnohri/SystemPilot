@@ -489,7 +489,7 @@ fn windows_hardware_inventory(allow_battery: bool, allow_gpu: bool) -> (Vec<serd
     use std::process::Command;
     if !allow_battery && !allow_gpu { return (Vec::new(), Vec::new()); }
     let script = windows_hardware_query_script(allow_battery, allow_gpu);
-    let output = match Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", script]).output() {
+    let output = match Command::new("powershell.exe").arg("-NoProfile").arg("-NonInteractive").arg("-Command").arg(script).output() {
         Ok(output) if output.status.success() => output,
         _ => return (Vec::new(), Vec::new()),
     };
@@ -936,7 +936,7 @@ mod tests {
 
     #[test]
     fn macos_battery_parser_extracts_capacity_and_state() {
-        let rows = parse_macos_battery_output("Now drawing from 'Battery Power'\\n -InternalBattery-0 (id=1) 83%; discharging; 4:21 remaining");
+        let rows = parse_macos_battery_output("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1) 83%; discharging; 4:21 remaining");
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["capacity_percent"], 83);
         assert_eq!(rows[0]["status"], "Discharging");
