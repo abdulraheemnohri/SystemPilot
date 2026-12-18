@@ -136,41 +136,24 @@ test("security screen exposes a local app activity audit", async () => {
   expect(app.texts()).toContain("This is not an OS security log");
 });
 
-test("settings exposes keyboard shortcuts and Urdu navigation language", async () => {
+test("settings uses English-only interface labels", async () => {
   const app = await open("./App.tsx");
   await app.press("Settings");
   expect(app.texts()).toContain("Keyboard shortcuts");
-  expect(app.texts()).toContain("اردو");
+  expect(app.texts()).toContain("Permission Center");
+  expect(app.texts()).toContain("Settings backup");
+  expect(app.texts()).not.toContain("Navigation language");
+  expect(app.texts()).not.toContain("اردو");
+  expect(app.texts()).not.toContain("Español");
+  expect(app.texts()).not.toContain("Français");
+  expect(app.texts()).not.toContain("العربية");
 });
 
-
-test("settings offers multiple interface languages with English as default", async () => {
+test("settings backup keeps app preferences without a language setting", async () => {
   const app = await open("./App.tsx");
   await app.press("Settings");
-  expect(app.texts()).toContain("English");
-  expect(app.texts()).toContain("Español");
-  expect(app.texts()).toContain("Français");
-  expect(app.texts()).toContain("العربية");
-  expect(app.texts()).toContain("اردو");
+  expect(app.texts()).toContain("Export settings");
 });
-
-test("Spanish language selection translates navigation and process screen", async () => {
-  const app = await open("./App.tsx");
-  await app.press("Settings");
-  await app.press("Español");
-  await app.press("Procesos");
-  expect(app.texts()).toContain("Lista de procesos · solo lectura");
-  expect(app.texts()).toContain("Ordenar: CPU");
-});
-
-test("Urdu language selection translates primary screens and settings controls", async () => {
-  const app = await open("./App.tsx");
-  await app.press("Settings");
-  await app.press("اردو");
-  expect(app.texts()).toContain("ترتیبات");
-  expect(app.texts()).toContain("نیویگیشن کی زبان");
-});
-
 
 test("permissions are user-controlled, denied by default and reversible", async () => {
   const app = await open("./App.tsx");

@@ -31,12 +31,11 @@
 - [ ] File explorer and richer disk analysis (read-only)
 
 ## Milestone 3 — Automation and extensibility
+- [x] English-only interface; translation and language-selection layers removed
 - [x] Foreground local CPU/memory/storage threshold rules
 - [x] Clipboard JSON export and schema-checked settings import
 - [x] Keyboard shortcuts and accessible input labels
-- [x] Offline language foundation: English, Urdu, Arabic, Spanish and French
 - [ ] Signed plugin manifests, capability declarations and runtime enforcement
-- [ ] Complete translation coverage, RTL layout and locale-aware date/number formatting
 - [ ] Accessibility audit on every target
 
 ## Milestone 4 — Permissions and platform coverage

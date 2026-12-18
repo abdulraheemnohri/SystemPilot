@@ -4,6 +4,8 @@
 
 ## MVP scope
 
+- English-only interface; no language selector or translation layer.
+
 - Native Shell TSX application shell with responsive navigation.
 - Rust native module for CPU, memory, CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
 - Read-only process list with search by process name/PID, CPU/memory/name sorting, and selectable process detail inspection (PID, state, CPU and memory).
