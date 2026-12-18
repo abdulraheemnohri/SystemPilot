@@ -58,7 +58,7 @@ fn snapshot_json() -> String {
     let networks = Networks::new_with_refreshed_list();
     let network_interfaces: Vec<_> = networks.iter().map(|(name, network)| {
         json!({
-            "name": name.to_string_lossy(),
+            "name": name.to_owned(),
             "received_total_bytes": network.total_received(),
             "transmitted_total_bytes": network.total_transmitted()
         })
