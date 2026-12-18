@@ -15,7 +15,7 @@ type ProcessRow = {
 };
 
 type CpuCore = { index: number; name: string; usage_percent: number; frequency_mhz: number };
-type DiskRow = { name: string; mount_point: string; file_system: string; total_bytes: number; available_bytes: number; used_bytes: number; used_percent: number; available_percent: number };
+type DiskRow = { name: string; mount_point: string; file_system: string; kind: string; is_removable: boolean; total_bytes: number; available_bytes: number; used_bytes: number; used_percent: number; available_percent: number };
 type NetworkRow = { name: string; received_total_bytes: number; transmitted_total_bytes: number };
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
@@ -630,6 +630,7 @@ function App() {
                   <View class="border-b border-border py-3" style={{ gap: 5 }}>
                     <Text class="text-sm font-semibold text-foreground">{disk().name || disk().mount_point}</Text>
                     <Text class="text-xs text-muted-foreground">{disk().mount_point} · {disk().file_system || "Unknown filesystem"}</Text>
+                    <Text class="text-xs text-muted-foreground">{disk().kind} · {disk().is_removable ? "Removable media" : "Fixed / non-removable"}</Text>
                     <View class="h-2 overflow-hidden rounded-full bg-muted">
                       <View class="h-2 rounded-full bg-primary" style={{ width: `${percent(disk().used_bytes, disk().total_bytes)}%` }} />
                     </View>
