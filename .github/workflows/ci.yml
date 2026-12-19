@@ -89,8 +89,8 @@ jobs:
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
           echo "CC_aarch64_linux_android=$toolchain/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$toolchain/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$toolchain/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_AR=$toolchain/llvm-ar" >> "$GITHUB_ENV"
       - name: Check native adapter for target
         run: cargo check --manifest-path ext/systempilot-native/Cargo.toml --target "${{ matrix.target }}"
 
