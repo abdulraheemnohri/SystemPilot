@@ -263,6 +263,8 @@ test("security page exposes deny-by-default plugin trust and revocation controls
   const text = app.texts().join("\n");
   expect(text).toContain("Plugin trust & revocation");
   expect(text).toContain("Add trusted signing key");
+  expect(text).toContain("Calculated fingerprint:");
+  expect(text).toContain("independently obtained SHA-256 fingerprint");
   expect(text).toContain("Verify signed manifest (policy only)");
   expect(text).toContain("runtime_enabled remains false");
   await app.press("role:button[Evaluate manifest]");
