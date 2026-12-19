@@ -78,6 +78,8 @@ jobs:
       - name: Install Android SDK and NDK
         if: matrix.target == 'aarch64-linux-android'
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Configure Android NDK compiler
         if: matrix.target == 'aarch64-linux-android'
         shell: bash
