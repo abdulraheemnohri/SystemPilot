@@ -24,10 +24,118 @@ impl SystemInfo {
         directory_usage_with_permission(path, allowed)
     }
 
+    /// Open Android's system folder picker and persist a read-only SAF grant.
+    pub async fn pick_folder() -> Result<String, String> {
+        #[cfg(target_os = "android")]
+        {
+            pick_android_folder().await
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err("The Android Storage Access Framework is available only on Android.".to_owned())
+        }
+    }
+
     /// List direct children of a user-selected directory without reading file contents.
     pub fn directory_entries(path: String, allowed: bool) -> String {
         directory_entries_with_permission(path, allowed)
     }
+}
+
+
+
+#[cfg(target_os = "android")]
+async fn pick_android_folder() -> Result<String, String> {
+    use nsh::jni::objects::{JObject, JString, JValue};
+    use nsh::{activity, with_env};
+
+    let data_dir = nsh_core::data_dir()
+        .ok_or_else(|| "SystemPilot app storage is unavailable on this thread.".to_owned())?;
+
+    let started = with_env(|env| {
+        let action = env.new_string("android.intent.action.OPEN_DOCUMENT_TREE")?;
+        let intent = env.new_object(
+            "android/content/Intent",
+            "(Ljava/lang/String;)V",
+            &[JValue::Object(&action)],
+        )?;
+        // READ + PERSISTABLE; write access is deliberately never requested.
+        env.call_method(
+            &intent,
+            "addFlags",
+            "(I)Landroid/content/Intent;",
+            &[JValue::Int(1 | 64)],
+        )?;
+        Ok(activity::start_for_result(env, &intent))
+    })
+    .map_err(|error| format!("Could not launch Android folder picker: {error}"))?;
+
+    let result = started
+        .await
+        .map_err(|error| format!("Android folder picker failed: {error}"))?;
+    if result.code != activity::RESULT_OK {
+        return Err("Folder selection was cancelled.".to_owned());
+    }
+    let intent = result
+        .data
+        .ok_or_else(|| "Android returned no folder selection.".to_owned())?;
+
+    let selected_uri = with_env(|env| {
+        let uri = env
+            .call_method(intent.as_obj(), "getData", "()Landroid/net/Uri;", &[])?
+            .l()?;
+        if uri.is_null() {
+            return Ok(None);
+        }
+        let flags = env.call_method(intent.as_obj(), "getFlags", "()I", &[])?.i()?;
+        let read_flag = flags & 1;
+        let persistable_flag = flags & 64;
+        if read_flag == 0 || persistable_flag == 0 {
+            return Ok(None);
+        }
+
+        // NSH initializes ndk-context before invoking app native modules.
+        let raw_context = ndk_context::android_context().context();
+        let context = unsafe { JObject::from_raw(raw_context as jni::sys::jobject) };
+        let resolver = env
+            .call_method(
+                &context,
+                "getContentResolver",
+                "()Landroid/content/ContentResolver;",
+                &[],
+            )?
+            .l()?;
+        env.call_method(
+            &resolver,
+            "takePersistableUriPermission",
+            "(Landroid/net/Uri;I)V",
+            &[JValue::Object(&uri), JValue::Int(read_flag)],
+        )?;
+
+        let value = env.call_method(&uri, "toString", "()Ljava/lang/String;", &[])?.l()?;
+        let value = JString::from(value);
+        Ok(Some(String::from(env.get_string(&value)?)))
+    })
+    .map_err(|error| format!("Could not persist Android folder access: {error}"))?
+    .ok_or_else(|| "The selected provider did not return a persistable read grant.".to_owned())?;
+
+    std::fs::create_dir_all(&data_dir)
+        .map_err(|error| format!("Could not prepare SystemPilot storage: {error}"))?;
+    let record = serde_json::json!({
+        "schema": "systempilot.android-saf.v1",
+        "uri": selected_uri,
+        "access": "read_only",
+        "persisted_at": std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    });
+    let path = data_dir.join("android-storage-tree.json");
+    let bytes = serde_json::to_vec_pretty(&record)
+        .map_err(|error| format!("Could not encode folder grant: {error}"))?;
+    std::fs::write(&path, bytes)
+        .map_err(|error| format!("Could not save folder grant: {error}"))?;
+    Ok(selected_uri)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
