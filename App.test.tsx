@@ -69,6 +69,7 @@ test("settings exposes opt-in automatic refresh intervals", async () => {
   expect(app.texts().join("\n")).toContain("5 seconds");
   expect(app.texts().join("\n")).toContain("15 seconds");
   expect(app.texts().join("\n")).toContain("30 seconds");
+  expect(app.texts().join("\n")).toContain("60 seconds");
   await app.press("role:button[5 seconds]");
   expect(app.texts().join("\n")).toContain("Refreshing every 5 seconds");
   await app.press("role:button[Off]");
@@ -239,4 +240,12 @@ test("file explorer exposes local search, type filters and stable sorting", asyn
   expect(app.texts().join("\n")).toContain("Sort: Size");
   await app.press("role:button[Folders]");
   expect(app.texts().join("\n")).toContain("Folders");
+});
+
+
+test("settings exposes privacy-filtered diagnostics export", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[Settings]");
+  expect(app.texts().join("\n")).toContain("Export diagnostics");
+  expect(app.texts().join("\n")).toContain("Settings backup");
 });
