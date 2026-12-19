@@ -37,6 +37,7 @@
 - [x] Add best-effort read-only Windows PnP/CIM accelerator discovery with explicit runtime-not-checked status
 - [x] Add cross-platform unit coverage for Windows accelerator family classification and unknown-device rejection
 - [x] Read-only direct-child file explorer with native permission enforcement, symlink skipping and 200-entry cap
+- [x] Add client-side file explorer name/path search, folder/file filters and stable name/size sorting without additional filesystem reads
 - [x] Richer disk analysis (read-only): per-volume used/free percentages, filesystem type, storage media kind and removable-media status where the OS exposes them; zero-capacity percentages are bounded safely
 
 ## Milestone 3 — Automation and extensibility
