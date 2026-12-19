@@ -412,6 +412,14 @@ function App() {
   const historyStatus = signal("Loading saved history…");
   const exportStatus = signal("");
   const auditLog = signal<string[]>([]);
+  const trustedPluginKeys = signal<Record<string, string>>({});
+  const revokedPluginKeys = signal<string[]>([]);
+  const pluginKeyIdInput = signal("");
+  const pluginPublicKeyInput = signal("");
+  const pluginManifestInput = signal("");
+  const pluginPolicyResult = signal("");
+  const pluginTrustStatus = signal("Plugin trust store is loading…");
+
   const directoryPath = signal("");
   const directoryReport = signal<DirectoryReport | null>(null);
   const directoryStatus = signal("Choose a directory path and run a bounded scan.");
@@ -467,6 +475,59 @@ function App() {
     historyReady.set(true);
   });
   Storage.getItem("systempilot.audit.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as string[] : []; if (Array.isArray(parsed)) auditLog.set(parsed.filter((x) => typeof x === "string").slice(0, 100)); } catch {} }).catch(() => {});
+  Promise.all([Storage.getItem("systempilot.plugin-trust.v1"), Storage.getItem("systempilot.plugin-revocations.v1")]).then(([trusted, revoked]) => {
+    try {
+      const parsedTrust = trusted ? JSON.parse(trusted) as Record<string, unknown> : {};
+      const safeTrust: Record<string, string> = {};
+      for (const [id, key] of Object.entries(parsedTrust)) if (/^[a-zA-Z0-9._-]{1,64}$/.test(id) && typeof key === "string" && /^[0-9a-fA-F]{64}$/.test(key)) safeTrust[id] = key.toLowerCase();
+      const parsedRevoked = revoked ? JSON.parse(revoked) as unknown[] : [];
+      trustedPluginKeys.set(safeTrust);
+      revokedPluginKeys.set(Array.isArray(parsedRevoked) ? [...new Set(parsedRevoked.filter((id): id is string => typeof id === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(id)))].slice(0, 256) : []);
+      pluginTrustStatus.set("Local trust store loaded · " + Object.keys(safeTrust).length + " trusted keys · " + revokedPluginKeys().length + " revoked keys.");
+    } catch {
+      trustedPluginKeys.set({});
+      revokedPluginKeys.set([]);
+      pluginTrustStatus.set("Stored trust data was invalid. The policy evaluator will deny manifests until valid trust data is configured.");
+    }
+  }).catch(() => pluginTrustStatus.set("Local trust storage unavailable; plugin manifests remain denied."));
+  const persistPluginTrust = () => {
+    Storage.setItem("systempilot.plugin-trust.v1", JSON.stringify(trustedPluginKeys())).catch(() => pluginTrustStatus.set("Could not persist trusted keys."));
+    Storage.setItem("systempilot.plugin-revocations.v1", JSON.stringify(revokedPluginKeys())).catch(() => pluginTrustStatus.set("Could not persist revocation list."));
+  };
+  const addPluginTrustKey = () => {
+    const id = pluginKeyIdInput().trim();
+    const key = pluginPublicKeyInput().trim().toLowerCase();
+    if (!/^[a-zA-Z0-9._-]{1,64}$/.test(id)) { pluginTrustStatus.set("Key ID must be 1–64 letters, digits, dots, underscores or hyphens."); return; }
+    if (!/^[0-9a-f]{64}$/.test(key)) { pluginTrustStatus.set("Ed25519 public key must be exactly 64 hexadecimal characters (32 bytes)."); return; }
+    if (revokedPluginKeys().includes(id)) { pluginTrustStatus.set("This key ID is revoked and cannot be trusted again in this profile."); return; }
+    trustedPluginKeys.set({ ...trustedPluginKeys(), [id]: key });
+    persistPluginTrust();
+    pluginKeyIdInput.set("");
+    pluginPublicKeyInput.set("");
+    pluginTrustStatus.set("Trusted public key added locally: " + id + ". Verify its fingerprint through an independent trusted channel.");
+    recordAudit("Plugin signing key added to local trust store: " + id);
+  };
+  const revokePluginTrustKey = (id: string) => {
+    const next = { ...trustedPluginKeys() };
+    delete next[id];
+    trustedPluginKeys.set(next);
+    revokedPluginKeys.set([...new Set([...revokedPluginKeys(), id])].slice(0, 256));
+    persistPluginTrust();
+    pluginTrustStatus.set("Signing key revoked and removed from trusted keys: " + id);
+    pluginPolicyResult.set("");
+    recordAudit("Plugin signing key revoked: " + id);
+  };
+  const evaluatePluginManifest = () => {
+    if (!pluginManifestInput().trim()) { pluginPolicyResult.set("Paste a signed plugin manifest JSON object first."); return; }
+    try {
+      const result = JSON.parse(SystemInfo.evaluatePluginManifest(pluginManifestInput(), JSON.stringify(trustedPluginKeys()), JSON.stringify(revokedPluginKeys()))) as Record<string, unknown>;
+      pluginPolicyResult.set(JSON.stringify(result, null, 2));
+      recordAudit("Plugin manifest policy evaluation completed; runtime remains disabled");
+    } catch (error) {
+      pluginPolicyResult.set("Policy evaluation failed closed: " + String(error));
+    }
+  };
+
   Storage.getItem("systempilot.automation.thresholds.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const safe = { cpu: 80, memory: 85, storage: 90 }; for (const key of ["cpu", "memory", "storage"] as const) { const value = parsed[key]; if (typeof value === "number" && Number.isInteger(value) && value >= 50 && value <= 99) safe[key] = value; } automationThresholds.set(safe); } catch { automationThresholds.set({ cpu: 80, memory: 85, storage: 90 }); } }).catch(() => {});
   Storage.getItem("systempilot.automation.enabled.v1").then(async (stored) => { await permissionsReady; const allowed = stored === "true" && permissions().automation_rules; automationEnabled.set(allowed); if (stored === "true" && !allowed) { automationStatus.set("Saved automation preference ignored because Local automation rules permission is denied."); Storage.setItem("systempilot.automation.enabled.v1", "false").catch(() => {}); } }).catch(() => {});
   const recordAudit = (message: string) => { const next = [(new Date()).toLocaleString() + " · " + message, ...auditLog()].slice(0, 100); auditLog.set(next); Storage.setItem("systempilot.audit.v1", JSON.stringify(next)).catch(() => {}); };
@@ -1170,6 +1231,32 @@ function App() {
                 <Each of={auditLog()}>{(entry) => <Text class="border-b border-border py-2 text-xs text-foreground">{entry()}</Text>}</Each>
                 {auditLog().length === 0 ? <Text class="text-sm text-muted-foreground">No app activity recorded yet.</Text> : null}
                 <BaseButton onPress={() => { auditLog.set([]); Storage.setItem("systempilot.audit.v1", "[]").catch(() => {}); }} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Clear audit history</Text></BaseButton>
+
+                <View class="rounded-xl border border-border p-3" style={{ gap: 9 }}>
+                  <Text class="font-semibold text-foreground">Plugin trust & revocation</Text>
+                  <Text class="text-xs text-muted-foreground">Manage Ed25519 public-key trust roots and revoked key IDs locally. Trusting a key is a security decision: verify its full fingerprint with the publisher through an independent channel before adding it. No plugin code is downloaded, loaded or executed.</Text>
+                  <Text class="text-xs text-muted-foreground">{pluginTrustStatus()}</Text>
+                  <Text class="text-xs font-semibold text-foreground">Add trusted signing key</Text>
+                  <Input value={pluginKeyIdInput()} onChange={({ value }) => pluginKeyIdInput.set(value)} placeholder="Signing key ID" accessibilityLabel="Plugin signing key ID" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 10, padding: 10 }} />
+                  <Input value={pluginPublicKeyInput()} onChange={({ value }) => pluginPublicKeyInput.set(value)} placeholder="64-character Ed25519 public key hex" accessibilityLabel="Ed25519 public key hex" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 10, padding: 10 }} />
+                  <BaseButton onPress={addPluginTrustKey} class="self-start rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Trust public key</Text></BaseButton>
+                  <Text class="text-xs font-semibold text-foreground">Trusted keys · {Object.keys(trustedPluginKeys()).length}</Text>
+                  {Object.entries(trustedPluginKeys()).map(([id, key]) => (
+                    <View class="rounded-lg border border-border p-2" style={{ gap: 5 }}>
+                      <Text class="text-sm font-semibold text-foreground">{id}</Text>
+                      <Text class="text-xs text-muted-foreground">{key}</Text>
+                      <BaseButton onPress={() => revokePluginTrustKey(id)} class="self-start rounded-lg border border-border px-3 py-2"><Text class="text-xs font-semibold text-foreground">Revoke key</Text></BaseButton>
+                    </View>
+                  ))}
+                  {Object.keys(trustedPluginKeys()).length === 0 ? <Text class="text-xs text-muted-foreground">No trusted signing keys. All plugin manifests are denied by default.</Text> : null}
+                  <Text class="text-xs font-semibold text-foreground">Revoked key IDs · {revokedPluginKeys().length}</Text>
+                  {revokedPluginKeys().map((id) => <Text class="text-xs text-muted-foreground">• {id} · permanently denied in this local profile</Text>)}
+                  <Text class="text-xs font-semibold text-foreground">Verify signed manifest (policy only)</Text>
+                  <Input value={pluginManifestInput()} onChange={({ value }) => pluginManifestInput.set(value)} placeholder="Paste complete signed manifest JSON" accessibilityLabel="Signed plugin manifest JSON" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 10, padding: 10 }} />
+                  <BaseButton onPress={evaluatePluginManifest} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Evaluate manifest</Text></BaseButton>
+                  {pluginPolicyResult() ? <Text class="text-xs text-foreground">{pluginPolicyResult()}</Text> : null}
+                  <Text class="text-xs text-muted-foreground">Security boundary: accepted means signature and capability policy passed only. runtime_enabled remains false. Trust data is app-local storage, not hardware-backed or administrator-protected provisioning. Runtime sandboxing and execution enforcement are not implemented.</Text>
+                </View>
               </View>
             ) : page() === "Settings" ? (
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
