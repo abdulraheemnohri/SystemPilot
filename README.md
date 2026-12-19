@@ -17,7 +17,7 @@
 - Web/WASM fallback explicitly reports host telemetry as unavailable.
 - Unit tests for the native snapshot and NSH headless UI tests.
 - No telemetry upload, automatic elevation or destructive controls. A fail-closed Ed25519 plugin-manifest policy evaluator is present; plugin execution is deliberately disabled until trust-root provisioning and a platform sandbox are available.
-- Opt-in automatic monitoring at 5, 15 or 30 second intervals, with a one-tap off switch and locally persisted preference.
+- Opt-in automatic monitoring at 5, 15, 30 or 60 second intervals, with a one-tap off switch and locally persisted preference.
 - Resource history persists locally across launches; automatic refreshes add bounded samples. The History screen charts the last 12 CPU, memory and storage samples. OS background execution may pause timers.
 
 ## Supported NSH targets
@@ -87,7 +87,7 @@ SystemPilot is an actively developed read-only monitoring MVP, not a full system
 
 ## Additional monitoring
 
-Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inventory from read-only kernel interfaces. GPU utilization is not claimed. Other platforms explicitly show unavailable data until native adapters are implemented. Settings and history can be backed up as JSON through an explicit clipboard action; settings import accepts only the versioned SystemPilot schema.
+Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inventory from read-only kernel interfaces. GPU utilization is not claimed. Other platforms explicitly show unavailable data until native adapters are implemented. Settings and history can be backed up as JSON through an explicit clipboard action; settings import accepts only the versioned SystemPilot schema. Settings also provide an explicit privacy-filtered diagnostics export containing platform capability states, OS permission diagnostics, app-consent preferences, accelerator metadata and safety invariants; it excludes process lists, socket endpoints and file contents. Monitoring intervals are 5, 15, 30 or 60 seconds.
 
 
 ## Management and automation
