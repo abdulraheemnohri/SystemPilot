@@ -337,7 +337,7 @@ function NavItem(props: { title: string; active: boolean; onPress: () => void })
 function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
   const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton accessibilityLabel={props.title} accessibilityHint={"Open " + props.title + " page"} selected={props.active} onPress={props.onPress} class={props.active ? "w-1/3 rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "w-1/3 rounded-xl px-2 py-2 text-center"}>
+    <BaseButton accessibilityLabel={props.title} accessibilityHint={"Open " + props.title + " page"} selected={props.active} onPress={props.onPress} class={props.active ? "rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "rounded-xl px-2 py-2 text-center"} style={{ width: "31%", flexGrow: 0, flexShrink: 0 }}>
       <View class="items-center" style={{ gap: 3 }}>
         <Text class={props.active ? "font-semibold text-primary" : "text-muted-foreground"}>{glyph}</Text>
         <Text class={props.active ? "text-xs font-semibold text-primary" : "text-xs text-foreground"}>{props.title}</Text>
