@@ -7,9 +7,9 @@
 - English-only interface; no language selector or translation layer.
 
 - Native Shell TSX application shell with responsive navigation.
-- Rust native module for CPU, memory, CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
+- Rust native module for CPU, physical RAM, available RAM, swap/pagefile, virtual-memory backing, Linux cache/buffer/commit accounting, CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
 - Read-only process list with search by process name/PID, CPU/memory/name sorting, and selectable process detail inspection (PID, state, CPU and memory).
-- Hardware page with per-core utilization/frequency, OS-exposed temperature sensors, GPU inventory and read-only AI accelerator discovery (NPU, TPU, DSP, FPGA and generic accelerator classes where exposed).
+- Hardware page with per-core utilization/frequency, physical/virtual memory breakdown, swap-device inventory, GPU VRAM capacity/usage where exposed, shared GPU memory where exposed, OS-exposed temperature sensors, GPU inventory and read-only AI accelerator discovery (NPU, TPU, DSP, FPGA and generic accelerator classes where exposed).
 - Storage page with mounted volume, filesystem and capacity details.
 - Network page with per-interface cumulative receive/transmit counters (not throughput rates).
 - History page with up to 30 locally persisted resource samples (CPU, memory and storage), captured manually or by opt-in automatic monitoring; users can clear saved history.
@@ -82,7 +82,7 @@ nsh package --target web
 
 ## Current limitations
 
-SystemPilot is an actively developed read-only monitoring MVP, not a full system-control suite. Linux GPU identity/VRAM, PCI/Linux accelerator discovery (including recognized NPU, TPU, DSP and FPGA signatures), battery capacity/status and TCP/UDP socket inventories are best-effort. Windows performs best-effort PnP/CIM accelerator discovery; Android and macOS infer integrated accelerator families from SoC/chip identity. These heuristics do not verify inference runtime support. Accelerator utilization, TOPS, memory bandwidth and active inference workloads are not reported. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Android/iOS native permission bridges and richer hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
+SystemPilot is an actively developed read-only monitoring MVP, not a full system-control suite. Linux GPU identity, dedicated VRAM capacity/usage and AMD GTT/shared-memory counters where exported, Linux RAM/swap/commit accounting, PCI/Linux accelerator discovery (including recognized NPU, TPU, DSP and FPGA signatures), battery capacity/status and TCP/UDP socket inventories are best-effort. Windows performs best-effort PnP/CIM accelerator discovery; Android and macOS infer integrated accelerator families from SoC/chip identity. These heuristics do not verify inference runtime support. Accelerator utilization, TOPS, memory bandwidth and active inference workloads are not reported. Read-only service/startup inventories exist for Linux, Windows and macOS; directory analysis and local foreground automation are implemented. Android/iOS native permission bridges and richer hardware adapters remain incomplete. Temperature sensors are best-effort and may be unavailable on mobile or virtualized targets. GPUI and TUI require target-specific verification. Build and runtime checks must be run on each target before claiming release readiness.
 
 
 ## Additional monitoring
@@ -129,7 +129,7 @@ On Android, SystemPilot reads SoC identity properties only and may infer integra
 
 ## Windows and macOS hardware inventory
 
-Windows uses read-only WMI/CIM metadata for battery charge/state and display adapters. macOS uses `pmset -g batt` and `system_profiler SPDisplaysDataType -json` for battery and display-adapter metadata. Each inventory is gated by its own permission grant. VRAM may be unavailable on Windows providers or integrated graphics. Neither adapter reports GPU utilization or changes system settings.
+Windows uses read-only WMI/CIM metadata for battery charge/state and display adapters. macOS uses `pmset -g batt` and `system_profiler SPDisplaysDataType -json` for battery and display-adapter metadata. Each inventory is gated by its own permission grant. VRAM may be unavailable on Windows providers or integrated graphics. Linux reports dedicated VRAM usage and GTT/shared-memory counters only when the DRM driver exports them; Windows reports adapter memory capacity only, while macOS reports System Profiler capacity labels and does not expose live GPU memory use through this adapter. Shared/unified memory is not added to physical RAM a second time. Neither adapter reports GPU utilization or changes system settings.
 
 
 Windows hardware inventory runs only the WMI query permitted by the corresponding app-level grant. Denying battery access omits the battery query entirely; denying GPU access omits the display-adapter query entirely.
