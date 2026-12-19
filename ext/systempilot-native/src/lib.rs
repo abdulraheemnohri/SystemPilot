@@ -551,9 +551,13 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let virtual_memory_backing_total_bytes = memory_total_bytes.saturating_add(swap_total_bytes);
     let virtual_memory_backing_used_bytes = memory_used_bytes.saturating_add(swap_used_bytes);
     #[cfg(target_os = "linux")]
-    let (memory_cached_bytes, memory_buffers_bytes) = if grants.system_metrics { linux_memory_breakdown() } else { (None, None) };
+    let (memory_cached_bytes, memory_buffers_bytes, memory_committed_bytes, memory_commit_limit_bytes) = if grants.system_metrics { linux_memory_breakdown() } else { (None, None, None, None) };
     #[cfg(not(target_os = "linux"))]
-    let (memory_cached_bytes, memory_buffers_bytes): (Option<u64>, Option<u64>) = (None, None);
+    let (memory_cached_bytes, memory_buffers_bytes, memory_committed_bytes, memory_commit_limit_bytes): (Option<u64>, Option<u64>, Option<u64>, Option<u64>) = (None, None, None, None);
+    #[cfg(target_os = "linux")]
+    let swap_devices = if grants.system_metrics { linux_swap_devices() } else { Vec::new() };
+    #[cfg(not(target_os = "linux"))]
+    let swap_devices: Vec<serde_json::Value> = Vec::new();
     let cpu_cores: Vec<_> = if grants.cpu_core_inventory { system.cpus().iter().enumerate().map(|(i,c)| json!({"index":i,"name":c.name(),"usage_percent":c.cpu_usage().clamp(0.0,100.0),"frequency_mhz":c.frequency()})).collect() } else { Vec::new() };
 
     let disks = collect_if_granted(grants.disk_inventory, Disks::new_with_refreshed_list);
@@ -607,6 +611,7 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "swap_total_bytes":swap_total_bytes,"swap_used_bytes":swap_used_bytes,
       "virtual_memory_backing_total_bytes":virtual_memory_backing_total_bytes,"virtual_memory_backing_used_bytes":virtual_memory_backing_used_bytes,
       "memory_cached_bytes":memory_cached_bytes,"memory_buffers_bytes":memory_buffers_bytes,
+      "memory_committed_bytes":memory_committed_bytes,"memory_commit_limit_bytes":memory_commit_limit_bytes,"swap_devices":swap_devices,
       "storage_total_bytes":storage_total_bytes,"storage_used_bytes":storage_used_bytes,
       "cpu_cores":cpu_cores,"disks":disk_details,"network_interfaces":network_interfaces,
       "temperature_sensors":sensors,"batteries":batteries,"gpu_devices":gpu_devices,"accelerator_devices":accelerator_devices,"accelerator_inventory_status":accelerator_inventory_status,
@@ -950,7 +955,7 @@ fn parse_windows_hardware_payload(parsed: &serde_json::Value, allow_battery: boo
                 let upper = pnp.to_ascii_uppercase();
                 let extract = |needle: &str| upper.split_once(needle).map(|(_, tail)| tail.chars().take(4).collect::<String>()).unwrap_or_default();
                 let vram = item["vram_bytes"].as_u64().filter(|v| *v > 0);
-                gpus.push(json!({"name":name,"vendor_id":extract("VEN_"),"device_id":extract("DEV_"),"vram_bytes":vram,"vram_used_bytes":null,"vram_free_bytes":null,"memory_type":if vram.is_some() {"reported_adapter_memory"} else {"not_exposed"},"memory_usage_status":"not_exposed","vendor":vendor,"driver_version":item["driver_version"].as_str().unwrap_or("unknown")}));
+                gpus.push(json!({"name":name,"vendor_id":extract("VEN_"),"device_id":extract("DEV_"),"vram_bytes":vram,"vram_used_bytes":null,"vram_free_bytes":null,"shared_memory_total_bytes":null,"shared_memory_used_bytes":null,"memory_type":if vram.is_some() {"reported_adapter_memory"} else {"not_exposed"},"memory_usage_status":"not_exposed","vendor":vendor,"driver_version":item["driver_version"].as_str().unwrap_or("unknown")}));
             }
         }
     }
@@ -1003,7 +1008,7 @@ fn parse_macos_gpu_payload(value: &serde_json::Value) -> Vec<serde_json::Value> 
                     let vram = parse_memory_size(vram_text);
                     let lower_vram = vram_text.to_ascii_lowercase();
                     let memory_type = if lower_vram.contains("dynamic") || lower_vram.contains("shared") { "shared_or_dynamic" } else if vram.is_some() { "reported_adapter_memory" } else { "not_exposed" };
-                    output.push(json!({"name":name,"vendor_id":vendor,"device_id":"","vram_bytes":vram,"vram_used_bytes":null,"vram_free_bytes":null,"memory_type":memory_type,"memory_usage_status":"not_exposed"}));
+                    output.push(json!({"name":name,"vendor_id":vendor,"device_id":"","vram_bytes":vram,"vram_used_bytes":null,"vram_free_bytes":null,"shared_memory_total_bytes":null,"shared_memory_used_bytes":null,"memory_type":memory_type,"memory_usage_status":"not_exposed"}));
                 }
                 for child in map.values() { visit(child, output); }
             }
@@ -1019,11 +1024,13 @@ fn parse_macos_gpu_payload(value: &serde_json::Value) -> Vec<serde_json::Value> 
 }
 
 #[cfg(target_os = "linux")]
-fn linux_memory_breakdown() -> (Option<u64>, Option<u64>) {
+fn linux_memory_breakdown() -> (Option<u64>, Option<u64>, Option<u64>, Option<u64>) {
     use std::fs;
-    let Ok(raw) = fs::read_to_string("/proc/meminfo") else { return (None, None); };
+    let Ok(raw) = fs::read_to_string("/proc/meminfo") else { return (None, None, None, None); };
     let mut cached_kib = None;
     let mut buffers_kib = None;
+    let mut committed_kib = None;
+    let mut commit_limit_kib = None;
     for line in raw.lines() {
         let mut fields = line.split_whitespace();
         let Some(key) = fields.next() else { continue; };
@@ -1031,10 +1038,31 @@ fn linux_memory_breakdown() -> (Option<u64>, Option<u64>) {
         match key {
             "Cached:" => cached_kib = Some(value),
             "Buffers:" => buffers_kib = Some(value),
+            "Committed_AS:" => committed_kib = Some(value),
+            "CommitLimit:" => commit_limit_kib = Some(value),
             _ => {}
         }
     }
-    (cached_kib.map(|v| v.saturating_mul(1024)), buffers_kib.map(|v| v.saturating_mul(1024)))
+    let to_bytes = |value: Option<u64>| value.map(|v| v.saturating_mul(1024));
+    (to_bytes(cached_kib), to_bytes(buffers_kib), to_bytes(committed_kib), to_bytes(commit_limit_kib))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_swap_devices() -> Vec<serde_json::Value> {
+    use serde_json::json;
+    let Ok(raw) = std::fs::read_to_string("/proc/swaps") else { return Vec::new(); };
+    raw.lines().skip(1).take(32).filter_map(|line| {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        if fields.len() < 5 { return None; }
+        let size_kib = fields[2].parse::<u64>().ok()?;
+        let used_kib = fields[3].parse::<u64>().ok()?;
+        Some(json!({
+            "name": fields[0], "kind": fields[1],
+            "total_bytes": size_kib.saturating_mul(1024),
+            "used_bytes": used_kib.saturating_mul(1024),
+            "priority": fields[4].parse::<i32>().ok()
+        }))
+    }).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -1066,7 +1094,10 @@ fn linux_hardware_and_sockets(allow_battery: bool, allow_gpu: bool, allow_connec
                 let vram=fs::read_to_string(device.join("mem_info_vram_total")).ok().and_then(|v|v.trim().parse::<u64>().ok()).filter(|v| *v > 0);
                 let vram_used=fs::read_to_string(device.join("mem_info_vram_used")).ok().and_then(|v|v.trim().parse::<u64>().ok()).filter(|v| *v > 0);
                 let vram_free=match (vram, vram_used) { (Some(total), Some(used)) => Some(total.saturating_sub(used)), _ => None };
-                gpu_devices.push(json!({"name":name,"vendor_id":vendor.trim(),"device_id":id.trim(),"vram_bytes":vram,"vram_used_bytes":vram_used,"vram_free_bytes":vram_free,"memory_type":if vram.is_some() {"dedicated"} else {"not_exposed"},"memory_usage_status":if vram_used.is_some() {"reported"} else {"not_exposed"}}));
+                gpu_devices.push(json!({"name":name,"vendor_id":vendor.trim(),"device_id":id.trim(),"vram_bytes":vram,"vram_used_bytes":vram_used,"vram_free_bytes":vram_free,
+                    "shared_memory_total_bytes":fs::read_to_string(device.join("mem_info_gtt_total")).ok().and_then(|v|v.trim().parse::<u64>().ok()),
+                    "shared_memory_used_bytes":fs::read_to_string(device.join("mem_info_gtt_used")).ok().and_then(|v|v.trim().parse::<u64>().ok()),
+                    "memory_type":if vram.is_some() {"dedicated"} else {"shared_or_not_exposed"},"memory_usage_status":if vram_used.is_some() {"reported"} else {"not_exposed"}}));
             }
         }
     }
