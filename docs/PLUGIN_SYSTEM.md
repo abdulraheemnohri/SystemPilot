@@ -30,7 +30,7 @@ A policy result with `accepted: true` means only that the signature and current 
 - `storage.metadata` — read storage metadata, not file contents.
 - `network.read` — read network inventory and counters.
 
-Unknown, duplicate or privileged capabilities are not granted. Capabilities such as process termination, service mutation, firewall modification, arbitrary filesystem access, automatic elevation and telemetry upload are outside the current policy.
+Unknown or privileged capabilities are not granted. Repeated allow-listed capability names are deduplicated in the granted list. Capabilities such as process termination, service mutation, firewall modification, arbitrary filesystem access, automatic elevation and telemetry upload are outside the current policy.
 
 ## Signed manifest format
 
