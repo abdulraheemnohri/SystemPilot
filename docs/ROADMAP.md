@@ -53,7 +53,8 @@
 - [x] Privacy-filtered diagnostics bundle export (platform/capabilities/permission diagnostics/accelerator metadata/safety invariants; excludes process and socket inventories)
 - [x] Keyboard shortcuts and accessible input labels
 - [x] Ed25519 signed-manifest verification, explicit trust-key map, revocation checks, bounded capability allow-list and fail-closed policy evaluator (plugin execution intentionally remains disabled)
-- [ ] Persistent trust-root/revocation management UI and protected key provisioning
+- [x] Local plugin trust-root and signing-key revocation management UI with native fail-closed manifest evaluation
+- [ ] Protected trust-root provisioning and independent publisher identity verification
 - [ ] Runtime sandbox and execution enforcement; no plugin code is loaded or executed by the current evaluator
 - [ ] Accessibility audit on every target
 
