@@ -7,9 +7,9 @@
 - English-only interface; no language selector or translation layer.
 
 - Native Shell TSX application shell with responsive navigation.
-- Rust native module for CPU, physical RAM, available RAM, swap/pagefile, virtual-memory backing, Linux cache/buffer/commit accounting, CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
+- Rust native module for CPU, physical RAM, available RAM, swap/pagefile, virtual-memory backing, Linux cache/buffer/commit accounting and memory pressure stall metrics (PSI), CPU cores, storage volumes, network counters, best-effort temperature sensors, uptime, hostname and process inventory.
 - Read-only process list with search by process name/PID, CPU/memory/name sorting, and selectable process detail inspection (PID, state, CPU and memory).
-- Hardware page with per-core utilization/frequency, physical/virtual memory breakdown, swap-device inventory, GPU VRAM capacity/usage where exposed, shared GPU memory where exposed, OS-exposed temperature sensors, GPU inventory and read-only AI accelerator discovery (NPU, TPU, DSP, FPGA and generic accelerator classes where exposed).
+- Hardware page with per-core utilization/frequency, physical/virtual memory breakdown, Linux PSI memory-pressure signals, swap-device inventory, GPU VRAM capacity/usage where exposed, shared GPU memory where exposed, OS-exposed temperature sensors, GPU inventory and read-only AI accelerator discovery (NPU, TPU, DSP, FPGA and generic accelerator classes where exposed).
 - Storage page with mounted volume, filesystem and capacity details.
 - Network page with per-interface cumulative receive/transmit counters (not throughput rates).
 - History page with up to 30 locally persisted resource samples (CPU, memory and storage), captured manually or by opt-in automatic monitoring; users can clear saved history.
@@ -138,3 +138,6 @@ Windows hardware inventory runs only the WMI query permitted by the correspondin
 ## Read-only file explorer
 
 The Files page lists direct children of an explicitly entered directory path. Native listing requires the Directory analysis app grant, skips symlinks, caps each listing at 200 entries, and returns metadata only. It never opens file contents or mutates files. Browser/WASM reports unsupported. Android SAF and iOS security-scoped picker integrations remain pending; app consent does not bypass OS sandbox restrictions.
+
+
+Linux kernels that expose `/proc/pressure/memory` also report PSI `some` stall averages (10/60/300 seconds) and cumulative stall time. PSI is a task-stall pressure signal, not memory capacity, utilization, or a forecast. Unsupported platforms show it as unavailable.
