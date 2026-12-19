@@ -13,6 +13,7 @@
 - [x] Opt-in 5/15/30/60-second foreground refresh with lifecycle-aware pause/resume
 - [x] Local resource history capped at 30 samples and user-controlled persistence
 - [x] CPU, memory and storage trend visualization
+- [x] Retained-window trend statistics (average/minimum/maximum/latest and first-to-latest percentage-point change)
 - [x] Physical RAM used/available/total and swap/pagefile used/total telemetry
 - [x] Virtual-memory backing capacity/usage summary (physical RAM + swap; distinguished from process address-space and commit limit)
 - [x] Linux cache, buffers, commit accounting, active swap-device inventory (including zram when exposed), and PSI memory-stall pressure metrics
