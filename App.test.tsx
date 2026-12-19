@@ -287,5 +287,7 @@ test("hardware view distinguishes physical RAM, virtual backing, swap and GPU me
   expect(text).toContain("GPU devices");
   expect(text).toContain("VRAM capacity");
   expect(text).toContain("Shared GPU memory");
+  expect(text).toContain("Memory pressure (Linux PSI)");
+  expect(text).toContain("Stall time avg10");
   expect(text).toContain("not exposed");
 });
