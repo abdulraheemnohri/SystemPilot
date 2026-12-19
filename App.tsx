@@ -399,6 +399,7 @@ function App() {
         return;
       }
       fileListing.set(result);
+      androidFolderUri.set("saved");
       androidFolderStack.set(nextStack);
       androidFolderStatus.set(result.truncated ? "Showing the first 200 direct children." : "Folder metadata loaded. File contents were not opened.");
     } catch (error) {
