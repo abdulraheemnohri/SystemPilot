@@ -973,6 +973,9 @@ function App() {
                   <BaseButton onPress={() => setAutoRefresh(30)} class={autoRefreshSeconds() === 30 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>
                     <Text class={autoRefreshSeconds() === 30 ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>30 seconds</Text>
                   </BaseButton>
+                  <BaseButton onPress={() => setAutoRefresh(60)} class={autoRefreshSeconds() === 60 ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg bg-muted px-3 py-2"}>
+                    <Text class={autoRefreshSeconds() === 60 ? "text-xs text-primary-foreground" : "text-xs text-foreground"}>60 seconds</Text>
+                  </BaseButton>
                 </View>
                 <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
                   <Text class="font-semibold text-primary-foreground">Refresh now</Text>
