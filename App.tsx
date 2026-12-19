@@ -570,7 +570,7 @@ function App() {
           </View>
         </View>
 
-        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden" style={{ flexShrink: 0, minHeight: 196 }}>
+        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden" style={{ flexShrink: 0, minHeight: 260 }}>
           <Each of={pages}>{(item) => <MobileNavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
         </View>
 
