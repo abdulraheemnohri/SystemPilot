@@ -154,6 +154,12 @@ Memory collection remains behind the existing System metrics and GPU inventory a
 When `/proc/pressure/memory` is readable and the System metrics app grant is enabled, SystemPilot parses the `some` line and reports `avg10`, `avg60`, `avg300` percentages and cumulative `total` microseconds. Values are range-checked and malformed/missing fields remain unavailable. PSI indicates the proportion of time tasks are stalled due to memory pressure; it is not equivalent to RAM usage, swap occupancy, or a predictive health score. `full` stall data is intentionally not merged with `some` data. Non-Linux adapters return null for these fields until a documented native source is implemented.
 
 
+## Plugin trust and revocation management
+
+The Security page provides a local trust store for Ed25519 public keys and a revocation list keyed by signing-key ID. Public keys are validated as 32-byte hexadecimal values and key IDs are bounded to a conservative character set. Revocation removes a key from the trusted map and adds its ID to the deny list; a revoked ID cannot be re-added through the current UI. Manifest evaluation calls the native fail-closed policy evaluator with these stores. The evaluator checks signature, revocation and the capability allow-list, but always returns `runtime_enabled: false`. No plugin code is downloaded, loaded or executed.
+
+Trust-root provisioning currently relies on explicit user entry and ordinary app-local storage. It is not hardware-backed, administrator-protected or independently authenticated. Users must verify a publisher's public-key fingerprint through an independent trusted channel. Protected provisioning, cross-device trust synchronization and a runtime sandbox remain unimplemented.
+
 ## Resource history trend analytics
 
 The History page computes average, minimum, maximum, latest and first-to-latest change for CPU, physical-memory and storage utilization across the currently retained samples. Change is expressed in percentage points. Statistics use only saved samples already present in the local history; they do not interpolate missing samples or imply a continuous time series. The selected retention limit bounds the analytics window, and clearing history removes the data used by these summaries.
