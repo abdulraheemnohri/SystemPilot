@@ -304,3 +304,10 @@ test("history retention can be changed and displays the selected local sample li
   await app.press("role:button[500 samples]");
   expect(app.texts().join("\\n")).toContain("Up to 500 resource samples");
 });
+
+
+test("overview shows measured resource intelligence and its heuristic limitations", async () => {
+  const app = await openDesktop();
+  expect(app.texts().join("\\n")).toContain("Resource intelligence");
+  expect(app.texts().join("\\n")).toContain("Snapshot-based diagnostics only");
+});
