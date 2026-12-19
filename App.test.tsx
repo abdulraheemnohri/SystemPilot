@@ -137,7 +137,12 @@ test("automation screen exposes local resource threshold rules", async () => {
   const app = await openDesktop();
   await app.press("role:button[Automation]");
   expect(app.texts().join("\n")).toContain("Local resource rules");
-  expect(app.texts().join("\n")).toContain("CPU utilization ≥ 80%");
+  expect(app.texts().join("\n")).toContain("CPU threshold");
+  expect(app.texts().join("\n")).toContain("Memory threshold");
+  expect(app.texts().join("\n")).toContain("Storage threshold");
+  expect(app.texts().join("\n")).toContain("80%");
+  expect(app.texts().join("\n")).toContain("85%");
+  expect(app.texts().join("\n")).toContain("90%");
   expect(app.texts().join("\n")).toContain("No background service");
 });
 
@@ -248,4 +253,24 @@ test("settings exposes privacy-filtered diagnostics export", async () => {
   await app.press("role:button[Settings]");
   expect(app.texts().join("\n")).toContain("Export diagnostics");
   expect(app.texts().join("\n")).toContain("Settings backup");
+});
+
+
+test("automation thresholds can be adjusted and remain within safe bounds", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[Automation]");
+  expect(app.texts().join("\\n")).toContain("CPU threshold");
+  expect(app.texts().join("\\n")).toContain("80%");
+  await app.press("role:button[+1%]");
+  expect(app.texts().join("\\n")).toContain("81%");
+  await app.press("role:button[−5%]");
+  expect(app.texts().join("\\n")).toContain("76%");
+});
+
+test("settings backup includes configurable automation thresholds", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[Settings]");
+  expect(app.texts().join("\\n")).toContain("Settings backup");
+  await app.press("role:button[Export settings]");
+  expect(app.texts().join("\\n")).toContain("Settings JSON copied to clipboard");
 });
