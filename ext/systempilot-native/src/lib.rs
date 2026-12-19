@@ -1753,7 +1753,7 @@ mod memory_telemetry_tests {
 
     #[test]
     fn parses_linux_cache_buffers_and_commit_accounting_in_bytes() {
-        let raw = "MemTotal: 8192 kB\\nCached: 2048 kB\\nBuffers: 128 kB\\nCommitted_AS: 4096 kB\\nCommitLimit: 6144 kB\\n";
+        let raw = "MemTotal: 8192 kB\nCached: 2048 kB\nBuffers: 128 kB\nCommitted_AS: 4096 kB\nCommitLimit: 6144 kB\n";
         assert_eq!(parse_linux_memory_breakdown(raw), (
             Some(2_097_152), Some(131_072), Some(4_194_304), Some(6_291_456)
         ));
@@ -1761,7 +1761,7 @@ mod memory_telemetry_tests {
 
     #[test]
     fn missing_linux_memory_fields_remain_unavailable() {
-        assert_eq!(parse_linux_memory_breakdown("MemTotal: 1024 kB\\n"), (None, None, None, None));
+        assert_eq!(parse_linux_memory_breakdown("MemTotal: 1024 kB\n"), (None, None, None, None));
     }
 
     #[test]
