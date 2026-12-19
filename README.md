@@ -95,7 +95,7 @@ Linux builds add best-effort battery, GPU identity/VRAM and TCP/UDP socket inven
 - **Storage analyzer:** enter an absolute directory path on native targets. The scanner skips symlinks and is bounded to 5,000 entries and depth 5; capped results are explicitly marked partial.
 - **Services:** Linux systemd unit-file inventory, Windows read-only Service Control Manager state inventory, and macOS read-only launchctl loaded-job inventory. These are inventories only; no service is started, stopped, enabled or disabled.
 - **Startup:** Linux XDG autostart, Windows Registry Run-key and macOS LaunchAgents/LaunchDaemons inventories. Entries are never changed or executed.
-- **Automation:** opt-in local CPU ≥80%, memory ≥85% and storage ≥90% alerts, evaluated during foreground snapshots only.
+- **Automation:** opt-in local CPU/memory/storage alerts, evaluated during foreground snapshots only. Default limits are 80% / 85% / 90%; each is user-adjustable from 50–99% in 1% or 5% increments and persisted locally. Thresholds are included in schema-checked settings backup/restore.
 - **Security:** local app-event audit history (up to 100 events), not an OS-wide security audit log.
 - **Keyboard:** refresh and page-navigation shortcuts via NSH keymap; shortcuts do not fire while text fields are being edited.
 - **Interface language:** English only. No language selector, translation dictionary or RTL layout is included.
