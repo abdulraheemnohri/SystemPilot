@@ -544,7 +544,7 @@ function App() {
           </View>
         </View>
 
-        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden">
+        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden" style={{ flexShrink: 0, minHeight: 196 }}>
           <Each of={pages}>{(item) => <MobileNavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
         </View>
 
@@ -556,7 +556,7 @@ function App() {
               <Text class="text-xs text-muted-foreground">{snapshot().hostname} · Uptime {duration(snapshot().uptime_seconds)}</Text>
             </View>
             <View class="flex-row items-center gap-2">
-              <View class="hidden rounded-full border border-green-500/20 bg-green-500/10 px-3 py-2 sm:flex-row sm:items-center" style={{ gap: 6 }}>
+              <View class="flex-row items-center rounded-full border border-green-500/20 bg-green-500/10 px-3 py-2" style={{ gap: 6 }}>
                 <View class="h-1.5 w-1.5 rounded-full bg-green-500" />
                 <Text class="text-xs font-semibold text-green-500">LOCAL ONLY</Text>
               </View>
