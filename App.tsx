@@ -355,6 +355,39 @@ function toResourceSample(value: Snapshot): ResourceSample {
   };
 }
 
+type HistoryMetric = "cpu_percent" | "memory_percent" | "storage_percent";
+type HistoryStatistics = { minimum: number; average: number; maximum: number; latest: number; change: number };
+
+function historyStatistics(samples: ResourceSample[], key: HistoryMetric): HistoryStatistics | null {
+  if (!samples.length) return null;
+  const values = samples.map((sample) => sample[key]).filter((value) => Number.isFinite(value));
+  if (!values.length) return null;
+  const latest = values[values.length - 1];
+  return {
+    minimum: Math.min(...values),
+    average: values.reduce((sum, value) => sum + value, 0) / values.length,
+    maximum: Math.max(...values),
+    latest,
+    change: latest - values[0]
+  };
+}
+
+function HistoryStatCard(props: { label: string; stats: HistoryStatistics | null }) {
+  const stats = props.stats;
+  return (
+    <View class="flex-1 rounded-xl border border-border bg-background p-3" style={{ minWidth: 145, gap: 5 }}>
+      <Text class="text-xs font-semibold text-muted-foreground">{props.label}</Text>
+      {stats ? (
+        <>
+          <Text class="text-xl font-bold text-foreground">{stats.average.toFixed(1)}% <Text class="text-xs font-normal text-muted-foreground">average</Text></Text>
+          <Text class="text-xs text-muted-foreground">Min {stats.minimum.toFixed(1)}% · Max {stats.maximum.toFixed(1)}%</Text>
+          <Text class="text-xs text-muted-foreground">Latest {stats.latest.toFixed(1)}% · Change {stats.change >= 0 ? "+" : ""}{stats.change.toFixed(1)} pp</Text>
+        </>
+      ) : <Text class="text-xs text-muted-foreground">No samples</Text>}
+    </View>
+  );
+}
+
 function HistoryBar(props: { label: string; value: number }) {
   return (
     <View style={{ gap: 5 }}>
@@ -951,6 +984,15 @@ function App() {
                   <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
                     <Text class="text-xs text-muted-foreground">Window</Text>
                     <Text class="text-xl font-semibold text-foreground">{historyRetention()} max</Text>
+                  </View>
+                </View>
+                <View style={{ gap: 8 }}>
+                  <Text class="text-sm font-semibold text-foreground">Trend analytics · current history window</Text>
+                  <Text class="text-xs text-muted-foreground">Average, minimum, maximum and first-to-latest change across the retained samples. Change is measured in percentage points, not relative percent.</Text>
+                  <View class="flex-row flex-wrap gap-2">
+                    <HistoryStatCard label="CPU" stats={historyStatistics(history(), "cpu_percent")} />
+                    <HistoryStatCard label="Physical memory" stats={historyStatistics(history(), "memory_percent")} />
+                    <HistoryStatCard label="Storage" stats={historyStatistics(history(), "storage_percent")} />
                   </View>
                 </View>
                 <View class="rounded-xl border border-border bg-muted p-3" style={{ gap: 12 }}>
