@@ -96,7 +96,7 @@ async fn pick_android_folder() -> Result<String, String> {
 
         // NSH initializes ndk-context before invoking app native modules.
         let raw_context = ndk_context::android_context().context();
-        let context = unsafe { JObject::from_raw(raw_context as jni::sys::jobject) };
+        let context = unsafe { JObject::from_raw(raw_context as nsh::jni::sys::jobject) };
         let resolver = env
             .call_method(
                 &context,
