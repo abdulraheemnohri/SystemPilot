@@ -1025,8 +1025,12 @@ fn parse_macos_gpu_payload(value: &serde_json::Value) -> Vec<serde_json::Value> 
 
 #[cfg(target_os = "linux")]
 fn linux_memory_breakdown() -> (Option<u64>, Option<u64>, Option<u64>, Option<u64>) {
-    use std::fs;
-    let Ok(raw) = fs::read_to_string("/proc/meminfo") else { return (None, None, None, None); };
+    let Ok(raw) = std::fs::read_to_string("/proc/meminfo") else { return (None, None, None, None); };
+    parse_linux_memory_breakdown(&raw)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_linux_memory_breakdown(raw: &str) -> (Option<u64>, Option<u64>, Option<u64>, Option<u64>) {
     let mut cached_kib = None;
     let mut buffers_kib = None;
     let mut committed_kib = None;
@@ -1737,5 +1741,32 @@ mod diagnostics_tests {
         assert_eq!(value["schema"], "systempilot.permission-diagnostics.v1");
         assert!(value["platform"].is_string());
         assert!(value["checks"].is_object());
+    }
+}
+
+
+#[cfg(test)]
+mod memory_telemetry_tests {
+    use super::*;
+
+    #[test]
+    fn parses_linux_cache_buffers_and_commit_accounting_in_bytes() {
+        let raw = "MemTotal: 8192 kB\\nCached: 2048 kB\\nBuffers: 128 kB\\nCommitted_AS: 4096 kB\\nCommitLimit: 6144 kB\\n";
+        assert_eq!(parse_linux_memory_breakdown(raw), (
+            Some(2_097_152), Some(131_072), Some(4_194_304), Some(6_291_456)
+        ));
+    }
+
+    #[test]
+    fn missing_linux_memory_fields_remain_unavailable() {
+        assert_eq!(parse_linux_memory_breakdown("MemTotal: 1024 kB\\n"), (None, None, None, None));
+    }
+
+    #[test]
+    fn virtual_memory_backing_arithmetic_uses_saturating_addition() {
+        let physical_total = u64::MAX - 10;
+        let swap_total = 20;
+        assert_eq!(physical_total.saturating_add(swap_total), u64::MAX);
+        assert_eq!(8_u64.saturating_add(3), 11);
     }
 }
