@@ -77,6 +77,17 @@ test("settings exposes opt-in automatic refresh intervals", async () => {
 });
 
 
+test("history analytics summarize retained CPU, memory and storage samples", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[History]");
+  expect(app.texts().join("\n")).toContain("Trend analytics · current history window");
+  expect(app.texts().join("\n")).toContain("Physical memory");
+  expect(app.texts().join("\n")).toContain("Average");
+  expect(app.texts().join("\n")).toContain("Min");
+  expect(app.texts().join("\n")).toContain("Max");
+  expect(app.texts().join("\n")).toContain("Change");
+});
+
 test("history screen renders resource trend charts", async () => {
   const app = await openDesktop();
   await app.press("role:button[History]");
