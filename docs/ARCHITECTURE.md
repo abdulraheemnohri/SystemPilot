@@ -133,3 +133,17 @@ Regression fixes: the Windows PowerShell command now borrows the generated scrip
 The Windows adapter passes the generated PowerShell script as an owned process argument using chained `Command::arg` calls. The macOS battery parser regression fixture contains an actual newline between pmset header and battery row.
 
 Settings profile import revokes directory-analysis results and clears the file explorer listing whenever the imported profile denies that capability.
+
+
+## Memory telemetry model
+
+The memory inventory uses separate fields so different memory pools are not added together or mislabeled:
+
+- Physical RAM: `memory_total_bytes`, `memory_used_bytes` and `memory_available_bytes` from the host telemetry provider.
+- Swap/pagefile: `swap_total_bytes` and `swap_used_bytes`. Linux also enumerates up to 32 active swap devices from `/proc/swaps`, including zram devices when configured.
+- Virtual-memory backing: `virtual_memory_backing_total_bytes` and `virtual_memory_backing_used_bytes` are physical RAM plus swap capacity/usage. This is a backing-capacity summary, not process virtual address-space consumption or the kernel commit limit.
+- Linux memory detail: `/proc/meminfo` supplies cache, buffers, `Committed_AS` and `CommitLimit` where exposed. Values are parsed as KiB and converted to bytes.
+- GPU memory: per-adapter `vram_bytes`, `vram_used_bytes` and `vram_free_bytes` are populated only where a driver or OS interface exposes them. Linux DRM reads `mem_info_vram_total` and `mem_info_vram_used`; AMD GTT counters are surfaced separately as shared GPU memory when exported. Windows WMI adapter RAM is capacity-only and may be width-limited. macOS System Profiler memory labels are capacity metadata; live GPU memory use remains unavailable.
+- Shared/unified GPU memory is not counted as a separate physical pool when it is part of system RAM. A missing metric is `null`/not exposed, never a fabricated zero or estimate.
+
+Memory collection remains behind the existing System metrics and GPU inventory app-consent grants. The collector is read-only and does not allocate, reserve, clear, benchmark or stress memory.
