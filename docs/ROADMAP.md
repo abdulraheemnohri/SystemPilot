@@ -15,7 +15,7 @@
 - [x] CPU, memory and storage trend visualization
 - [x] Physical RAM used/available/total and swap/pagefile used/total telemetry
 - [x] Virtual-memory backing capacity/usage summary (physical RAM + swap; distinguished from process address-space and commit limit)
-- [x] Linux cache, buffers, commit accounting and active swap-device inventory (including zram when exposed)
+- [x] Linux cache, buffers, commit accounting, active swap-device inventory (including zram when exposed), and PSI memory-stall pressure metrics
 - [x] GPU dedicated VRAM capacity/used/free where driver APIs expose it; AMD GTT/shared GPU memory separately
 - [x] Windows adapter-memory capacity and macOS System Profiler GPU memory labels, with unsupported live usage explicitly unavailable
 - [x] CPU core inventory and frequencies where exposed
