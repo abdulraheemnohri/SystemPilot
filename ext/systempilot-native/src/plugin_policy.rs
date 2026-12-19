@@ -275,8 +275,48 @@ mod tests {
     fn malformed_manifest_and_signature_are_denied() {
         assert_eq!(evaluate_plugin_manifest("{}", "{}", "[]")["accepted"], false);
         let (manifest, trust) = signed_manifest(r#"["telemetry.read"]"#);
-        let changed = manifest.replace("\\", "");
-        let _ = changed;
         assert_eq!(evaluate_plugin_manifest(&manifest.replace("signature", "sig"), &trust, "[]")["accepted"], false);
+    }
+
+    #[test]
+    fn duplicate_allowlisted_capabilities_are_deduplicated() {
+        let (manifest, trust) = signed_manifest(r#"["telemetry.read","telemetry.read"]"#);
+        let result = evaluate_plugin_manifest(&manifest, &trust, "[]");
+        assert_eq!(result["accepted"], true);
+        assert_eq!(result["granted_capabilities"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn trust_and_revocation_stores_enforce_entry_limits() {
+        let (manifest, _) = signed_manifest(r#"["telemetry.read"]"#);
+        let oversized_trust = format!(
+            "{{{}}}",
+            (0..=MAX_TRUSTED_KEYS)
+                .map(|index| format!(r#""key-{index}":"{}""#, "00".repeat(32)))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let oversized_revocations = format!(
+            "[{}]",
+            (0..=MAX_REVOKED_KEYS)
+                .map(|index| format!(r#""key-{index}""#))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert_eq!(evaluate_plugin_manifest(&manifest, &oversized_trust, "[]")["accepted"], false);
+        assert_eq!(evaluate_plugin_manifest(&manifest, "{}", &oversized_revocations)["accepted"], false);
+    }
+
+    #[test]
+    fn trust_store_requires_an_object_and_valid_key_ids() {
+        let (manifest, _) = signed_manifest(r#"["telemetry.read"]"#);
+        assert_eq!(evaluate_plugin_manifest(&manifest, "[]", "[]")["accepted"], false);
+        assert_eq!(evaluate_plugin_manifest(&manifest, r#"{"bad key":"0000000000000000000000000000000000000000000000000000000000000000"}"#, "[]")["accepted"], false);
+    }
+
+    #[test]
+    fn oversized_policy_inputs_are_rejected_before_json_parsing() {
+        let oversized = " ".repeat(MAX_MANIFEST_BYTES + 1);
+        assert_eq!(evaluate_plugin_manifest(&oversized, "{}", "[]")["accepted"], false);
     }
 }
