@@ -15,6 +15,19 @@ const ALLOWED_CAPABILITIES: &[&str] = &[
     "network.read",
 ];
 
+const MAX_MANIFEST_BYTES: usize = 64 * 1024;
+const MAX_SIGNED_PAYLOAD_BYTES: usize = 16 * 1024;
+const MAX_TRUST_STORE_BYTES: usize = 64 * 1024;
+const MAX_REVOCATION_STORE_BYTES: usize = 32 * 1024;
+const MAX_TRUSTED_KEYS: usize = 256;
+const MAX_REVOKED_KEYS: usize = 256;
+
+fn valid_key_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
 fn decode_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
     if value.len() != N * 2 { return None; }
     let mut output = [0u8; N];
@@ -52,6 +65,13 @@ pub(crate) fn evaluate_plugin_manifest(
         "granted_capabilities": []
     });
 
+    if manifest_json.len() > MAX_MANIFEST_BYTES
+        || trusted_keys_json.len() > MAX_TRUST_STORE_BYTES
+        || revoked_keys_json.len() > MAX_REVOCATION_STORE_BYTES
+    {
+        return deny("Policy input exceeds the configured size limit.");
+    }
+
     let Ok(manifest) = serde_json::from_str::<Value>(manifest_json) else {
         return deny("Manifest JSON is invalid.");
     };
@@ -70,8 +90,10 @@ pub(crate) fn evaluate_plugin_manifest(
     let Some(signature_text) = manifest.get("signature").and_then(Value::as_str) else {
         return deny("Manifest signature is missing.");
     };
-    if plugin_id.is_empty() || plugin_id.len() > 128 || version.is_empty() || version.len() > 64 {
-        return deny("Manifest identity fields are invalid.");
+    if plugin_id.is_empty() || plugin_id.len() > 128 || version.is_empty() || version.len() > 64
+        || !valid_key_id(key_id) || payload.len() > MAX_SIGNED_PAYLOAD_BYTES
+    {
+        return deny("Manifest identity fields or signed payload size are invalid.");
     }
 
     let Ok(trusted) = serde_json::from_str::<Value>(trusted_keys_json) else {
@@ -80,10 +102,32 @@ pub(crate) fn evaluate_plugin_manifest(
     let Ok(revoked) = serde_json::from_str::<Value>(revoked_keys_json) else {
         return deny("Revocation store is invalid; all plugins are denied.");
     };
-    if revoked.as_array().is_none() {
-        return deny("Revocation store must be a JSON array.");
+    let Some(trusted_map) = trusted.as_object() else {
+        return deny("Trust store must be a JSON object.");
+    };
+    if trusted_map.len() > MAX_TRUSTED_KEYS {
+        return deny("Trust store contains too many signing keys.");
     }
-    if revoked.as_array().is_some_and(|keys| keys.iter().any(|key| key.as_str() == Some(key_id))) {
+    for (id, encoded_key) in trusted_map {
+        let Some(encoded_key) = encoded_key.as_str() else {
+            return deny("Trust store contains a non-string public key.");
+        };
+        let Some(key_bytes) = decode_hex::<32>(encoded_key) else {
+            return deny("Trust store contains an invalid public key encoding.");
+        };
+        if !valid_key_id(id) || VerifyingKey::from_bytes(&key_bytes).is_err() {
+            return deny("Trust store contains an invalid key ID or public key.");
+        }
+    }
+    let Some(revoked_ids) = revoked.as_array() else {
+        return deny("Revocation store must be a JSON array.");
+    };
+    if revoked_ids.len() > MAX_REVOKED_KEYS
+        || revoked_ids.iter().any(|id| id.as_str().is_none_or(|value| !valid_key_id(value)))
+    {
+        return deny("Revocation store contains invalid or excessive key IDs.");
+    }
+    if revoked_ids.iter().any(|key| key.as_str() == Some(key_id)) {
         return deny("Signing key is revoked.");
     }
     let Some(public_key_text) = trusted.get(key_id).and_then(Value::as_str) else {
