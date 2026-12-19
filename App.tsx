@@ -416,6 +416,7 @@ function App() {
   const revokedPluginKeys = signal<string[]>([]);
   const pluginKeyIdInput = signal("");
   const pluginPublicKeyInput = signal("");
+  const pluginExpectedFingerprintInput = signal("");
   const pluginManifestInput = signal("");
   const pluginPolicyResult = signal("");
   const pluginTrustStatus = signal("Plugin trust store is loading…");
@@ -515,6 +516,10 @@ function App() {
     const key = pluginPublicKeyInput().trim().toLowerCase();
     if (!/^[a-zA-Z0-9._-]{1,64}$/.test(id)) { pluginTrustStatus.set("Key ID must be 1–64 letters, digits, dots, underscores or hyphens."); return; }
     if (!/^[0-9a-f]{64}$/.test(key)) { pluginTrustStatus.set("Ed25519 public key must be exactly 64 hexadecimal characters (32 bytes)."); return; }
+    const actualFingerprint = SystemInfo.pluginKeyFingerprint(key);
+    const expectedFingerprint = pluginExpectedFingerprintInput().trim().replace(/^SHA256:/i, "").replace(/:/g, "").toUpperCase();
+    if (!/^[0-9A-F]{64}$/.test(expectedFingerprint)) { pluginTrustStatus.set("Enter the independently obtained SHA-256 fingerprint (64 hexadecimal characters)."); return; }
+    if (actualFingerprint !== "SHA256:" + expectedFingerprint) { pluginTrustStatus.set("Fingerprint mismatch. The key was NOT trusted. Compare the full fingerprint through an independent trusted channel."); return; }
     if (revokedPluginKeys().includes(id)) { pluginTrustStatus.set("This key ID is revoked and cannot be trusted again in this profile."); return; }
     const existingKey = trustedPluginKeys()[id];
     if (existingKey) { pluginTrustStatus.set(existingKey === key ? "This signing key ID is already trusted." : "Key ID already exists. Replacing it is blocked; revoke it and use a new key ID."); return; }
@@ -523,7 +528,8 @@ function App() {
     persistPluginTrust();
     pluginKeyIdInput.set("");
     pluginPublicKeyInput.set("");
-    pluginTrustStatus.set("Trusted public key added locally: " + id + ". Verify its fingerprint through an independent trusted channel.");
+    pluginExpectedFingerprintInput.set("");
+    pluginTrustStatus.set("Trusted public key added locally after fingerprint confirmation: " + id + ".");
     recordAudit("Plugin signing key added to local trust store: " + id);
   };
   const revokePluginTrustKey = (id: string) => {
@@ -1262,6 +1268,9 @@ function App() {
                   <Text class="text-xs font-semibold text-foreground">Add trusted signing key</Text>
                   <Input value={pluginKeyIdInput()} onChange={({ value }) => pluginKeyIdInput.set(value)} placeholder="Signing key ID" accessibilityLabel="Plugin signing key ID" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 10, padding: 10 }} />
                   <Input value={pluginPublicKeyInput()} onChange={({ value }) => pluginPublicKeyInput.set(value)} placeholder="64-character Ed25519 public key hex" accessibilityLabel="Ed25519 public key hex" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 10, padding: 10 }} />
+                  <Text class="text-xs text-muted-foreground">Calculated fingerprint: {pluginPublicKeyInput().trim() ? SystemInfo.pluginKeyFingerprint(pluginPublicKeyInput().trim().toLowerCase()) : "Enter a public key to calculate its fingerprint."}</Text>
+                  <Input value={pluginExpectedFingerprintInput()} onChange={({ value }) => pluginExpectedFingerprintInput.set(value)} placeholder="Independently verified SHA-256 fingerprint" accessibilityLabel="Expected plugin key fingerprint" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 10, padding: 10 }} />
+                  <Text class="text-xs text-muted-foreground">Compare the calculated fingerprint with a value obtained from the publisher through a separate trusted channel. Key trust is blocked unless they match.</Text>
                   <BaseButton onPress={addPluginTrustKey} class="self-start rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Trust public key</Text></BaseButton>
                   <Text class="text-xs font-semibold text-foreground">Trusted keys · {Object.keys(trustedPluginKeys()).length}</Text>
                   {Object.entries(trustedPluginKeys()).map(([id, key]) => (
