@@ -6,7 +6,7 @@
 - [x] Explicit browser/WASM unsupported capability response
 - [x] Read-only process inventory and detail inspection
 - [x] Rust and NSH headless test scaffolds
-- [ ] Verify CI on the latest commit and fix all failures (latest run: Android cross-check failed due to missing cc-rs archiver mapping; corrected in commit 73ab005; rerun pending)
+- [ ] Verify CI on the latest commit and fix all failures (Android bindgen target/sysroot and UI viewport fixes committed; latest run 50493620262 pending)
 - [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI builds independently (current CI contains Rust host tests and Android/iOS/WASM cross-checks, not complete native app builds)
 
 ## Milestone 1 — Monitoring
@@ -45,7 +45,7 @@
 - [x] Foreground local CPU/memory/storage threshold rules
 - [x] Clipboard JSON export and schema-checked settings import
 - [x] Keyboard shortcuts and accessible input labels
-- [ ] Signed plugin manifests, capability declarations, trust-root management, revocation and runtime enforcement
+- [x] Ed25519 signed-manifest verification, explicit trust-key map, revocation checks, bounded capability allow-list and fail-closed policy evaluator (plugin execution intentionally remains disabled)\n- [ ] Persistent trust-root/revocation management UI and protected key provisioning\n- [ ] Runtime sandbox and execution enforcement; no plugin code is loaded or executed by the current evaluator
 - [ ] Accessibility audit on every target
 
 ## Milestone 4 — Permissions and platform coverage
@@ -87,7 +87,7 @@
 - Windows token integrity is not proof of access to a specific registry key, service or file. Diagnostics must remain resource-specific and must never elevate.
 - Accelerator identity and vendor/driver signatures do not prove runtime availability, utilization, TOPS or memory capacity. Unsupported values remain absent.
 - Foreground lifecycle-aware sampling is not an OS-managed background service.
-- Plugin execution remains disabled until signature verification, trust-root management, capability allow-listing, revocation and sandbox enforcement are implemented and tested.
+- Plugin execution remains disabled. Ed25519 signature verification, configured trust-key lookup, revocation checks and a strict capability allow-list are implemented as a policy evaluator, but protected trust-root provisioning, persistent revocation management and platform sandbox enforcement remain pending.
 - Release artifacts remain unverified until each target has a native build, signing configuration, install test and artifact-retention workflow.
 
 ## Security invariants
