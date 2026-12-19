@@ -10,7 +10,7 @@
 - [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI builds independently (current CI contains Rust host tests and Android/iOS/WASM cross-checks, not complete native app builds)
 
 ## Milestone 1 — Monitoring
-- [x] Opt-in 5/15/30-second foreground refresh with lifecycle-aware pause/resume
+- [x] Opt-in 5/15/30/60-second foreground refresh with lifecycle-aware pause/resume
 - [x] Local resource history capped at 30 samples and user-controlled persistence
 - [x] CPU, memory and storage trend visualization
 - [x] CPU core inventory and frequencies where exposed
@@ -44,6 +44,7 @@
 - [x] English-only interface; translation and language-selection layers removed
 - [x] Foreground local CPU/memory/storage threshold rules
 - [x] Clipboard JSON export and schema-checked settings import
+- [x] Privacy-filtered diagnostics bundle export (platform/capabilities/permission diagnostics/accelerator metadata/safety invariants; excludes process and socket inventories)
 - [x] Keyboard shortcuts and accessible input labels
 - [x] Ed25519 signed-manifest verification, explicit trust-key map, revocation checks, bounded capability allow-list and fail-closed policy evaluator (plugin execution intentionally remains disabled)
 - [ ] Persistent trust-root/revocation management UI and protected key provisioning
