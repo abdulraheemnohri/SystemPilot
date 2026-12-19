@@ -42,7 +42,7 @@
 
 ## Milestone 3 — Automation and extensibility
 - [x] English-only interface; translation and language-selection layers removed
-- [x] Foreground local CPU/memory/storage threshold rules
+- [x] Foreground local CPU/memory/storage threshold rules with user-adjustable 50–99% limits, local persistence and settings backup/restore
 - [x] Clipboard JSON export and schema-checked settings import
 - [x] Privacy-filtered diagnostics bundle export (platform/capabilities/permission diagnostics/accelerator metadata/safety invariants; excludes process and socket inventories)
 - [x] Keyboard shortcuts and accessible input labels
@@ -64,7 +64,7 @@
 - [x] Android SAF metadata-only direct-child enumeration capped at 200 results
 - [x] Android SAF nested folder navigation and saved-grant restoration in Files page
 - [x] Android SAF explicit grant revocation and local grant-record removal
-- [ ] Validate SAF behavior, revoked-grant recovery and provider compatibility on Android devices
+- [ ] Validate SAF behavior, revoked-grant recovery and provider compatibility on Android devices (OS persisted-grant verification and guaranteed cursor cleanup implemented; physical-device validation pending)
 - [ ] Implement iOS privacy usage descriptions, authorization status and security-scoped document access (requires native Swift/Xcode app target and NSH bridge)
 - [ ] Implement macOS TCC status/request integration through public framework APIs (requires signed app target and entitlement configuration)
 - [x] Read-only Windows token-integrity reporting; per-key registry access remains unchecked
