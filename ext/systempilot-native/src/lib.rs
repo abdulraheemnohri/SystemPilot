@@ -14,6 +14,12 @@ pub struct SystemInfo;
 
 #[module]
 impl SystemInfo {
+    /// Evaluate a signed plugin manifest against caller-supplied trust and revocation data.
+    /// This returns a policy decision only; plugin code is never loaded or executed.
+    pub fn evaluate_plugin_manifest(manifest_json: String, trusted_keys_json: String, revoked_keys_json: String) -> String {
+        plugin_policy::evaluate_plugin_manifest(&manifest_json, &trusted_keys_json, &revoked_keys_json).to_string()
+    }
+
     /// Collect a snapshot using explicit user grants. Missing or invalid grants deny access.
     pub fn snapshot_with_permissions(permissions_json: String) -> String {
         snapshot_json(&PermissionSet::from_json(&permissions_json))
