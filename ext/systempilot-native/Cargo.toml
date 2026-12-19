@@ -8,7 +8,7 @@ publish = false
 # Use the crates.io release consumed by the NSH-generated app crate.
 # A git-sourced copy creates a second nsh-core type universe and breaks Registry types.
 nsh-core = "=0.10.1"
-serde_json = "1"
+serde_json = "1"\ned25519-dalek = { version = "2.1", default-features = false, features = ["std"] }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))'.dependencies]
 sysinfo = "0.33"
