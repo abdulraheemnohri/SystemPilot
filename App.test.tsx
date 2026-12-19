@@ -259,6 +259,19 @@ test("file explorer exposes local search, type filters and stable sorting", asyn
 });
 
 
+test("security page exposes deny-by-default plugin trust and revocation controls", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[Security]");
+  const text = app.texts().join("\n");
+  expect(text).toContain("Plugin trust & revocation");
+  expect(text).toContain("Add trusted signing key");
+  expect(text).toContain("No trusted signing keys");
+  expect(text).toContain("Verify signed manifest (policy only)");
+  expect(text).toContain("runtime_enabled remains false");
+  await app.press("role:button[Evaluate manifest]");
+  expect(app.texts().join("\n")).toContain("Paste a signed plugin manifest JSON object first.");
+});
+
 test("settings exposes privacy-filtered diagnostics export", async () => {
   const app = await openDesktop();
   await app.press("role:button[Settings]");
