@@ -19,7 +19,8 @@ type DiskRow = { name: string; mount_point: string; file_system: string; kind: s
 type NetworkRow = { name: string; received_total_bytes: number; transmitted_total_bytes: number };
 type SensorRow = { label: string; temperature_celsius: number | null; max_temperature_celsius: number | null };
 type BatteryRow = { name: string; capacity_percent: number | null; status: string };
-type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null; vram_used_bytes?: number | null; vram_free_bytes?: number | null; memory_type?: string; memory_usage_status?: string };
+type GpuRow = { name: string; vendor_id: string; device_id: string; vram_bytes: number | null; vram_used_bytes?: number | null; vram_free_bytes?: number | null; shared_memory_total_bytes?: number | null; shared_memory_used_bytes?: number | null; memory_type?: string; memory_usage_status?: string };
+type SwapDeviceRow = { name: string; kind: string; total_bytes: number; used_bytes: number; priority: number | null };
 type AcceleratorRow = { kind: string; name: string; vendor: string; vendor_id: string; device_id: string; driver: string; interface: string; runtime_status?: string; runtime_detail?: string; utilization_status?: string; detection_basis?: string; source: string };
 type ConnectionRow = { protocol: string; local_address: string; remote_address: string; state: string };
 type ServiceRow = { name: string; source: string; state: string };
@@ -49,6 +50,9 @@ type Snapshot = {
   virtual_memory_backing_used_bytes: number;
   memory_cached_bytes: number | null;
   memory_buffers_bytes: number | null;
+  memory_committed_bytes: number | null;
+  memory_commit_limit_bytes: number | null;
+  swap_devices: SwapDeviceRow[];
   storage_total_bytes: number;
   storage_used_bytes: number;
   cpu_cores: CpuCore[];
@@ -100,6 +104,9 @@ function readSnapshot(grants: PermissionMap): Snapshot {
       virtual_memory_backing_used_bytes: 0,
       memory_cached_bytes: null,
       memory_buffers_bytes: null,
+      memory_committed_bytes: null,
+      memory_commit_limit_bytes: null,
+      swap_devices: [],
       storage_total_bytes: 0,
       storage_used_bytes: 0,
       cpu_cores: [],
@@ -174,6 +181,9 @@ function applyPermissionPreferences(value: Snapshot, permissions: PermissionMap)
     next.virtual_memory_backing_used_bytes = 0;
     next.memory_cached_bytes = null;
     next.memory_buffers_bytes = null;
+    next.memory_committed_bytes = null;
+    next.memory_commit_limit_bytes = null;
+    next.swap_devices = [];
     next.capabilities.system_metrics = false;
   }
   if (!permissions.process_inventory) { next.processes = []; next.capabilities.process_inventory = false; }
@@ -751,7 +761,11 @@ function App() {
                   <Text class="text-xs text-muted-foreground">Swap / pagefile: {bytes(snapshot().swap_used_bytes)} used · {bytes(snapshot().swap_total_bytes)} total</Text>
                   <Text class="text-xs text-muted-foreground">Virtual-memory backing (RAM + swap): {bytes(snapshot().virtual_memory_backing_used_bytes)} used · {bytes(snapshot().virtual_memory_backing_total_bytes)} capacity</Text>
                   <Text class="text-xs text-muted-foreground">OS cache: {snapshot().memory_cached_bytes == null ? "Not exposed" : bytes(snapshot().memory_cached_bytes ?? 0)} · Buffers: {snapshot().memory_buffers_bytes == null ? "Not exposed" : bytes(snapshot().memory_buffers_bytes ?? 0)}</Text>
+                  <Text class="text-xs text-muted-foreground">Linux commit accounting: {snapshot().memory_committed_bytes == null ? "Not exposed" : bytes(snapshot().memory_committed_bytes ?? 0) + " committed"} · Limit: {snapshot().memory_commit_limit_bytes == null ? "Not exposed" : bytes(snapshot().memory_commit_limit_bytes ?? 0)}</Text>
                   <Text class="text-xs text-muted-foreground">Virtual-memory backing is a capacity summary, not process virtual address-space usage or a promise that all backing is immediately allocatable.</Text>
+                  <Text class="text-sm font-semibold text-foreground">Swap devices / pagefile</Text>
+                  <Each of={snapshot().swap_devices}>{(device) => <View class="flex-row items-center justify-between border-b border-border py-2"><View style={{ flex: 1, gap: 2 }}><Text class="text-xs font-semibold text-foreground">{device().name}</Text><Text class="text-xs text-muted-foreground">{device().kind} · Priority {device().priority ?? "Unknown"}</Text></View><Text class="text-xs text-muted-foreground">{bytes(device().used_bytes)} / {bytes(device().total_bytes)}</Text></View>}</Each>
+                  {snapshot().swap_devices.length === 0 ? <Text class="text-xs text-muted-foreground">Per-device swap inventory is not exposed on this platform.</Text> : null}
                 </View>
                 <Text class="font-semibold text-foreground">GPU devices · best effort</Text>
                 <Each of={snapshot().gpu_devices}>{(gpu) => (
@@ -759,6 +773,7 @@ function App() {
                     <Text class="text-sm font-semibold text-foreground">{gpu().name}</Text>
                     <Text class="text-xs text-muted-foreground">Vendor {gpu().vendor_id} · Device {gpu().device_id} · VRAM capacity {gpu().vram_bytes == null ? "Unavailable" : bytes(gpu().vram_bytes ?? 0)}</Text>
                     <Text class="text-xs text-muted-foreground">VRAM used {gpu().vram_used_bytes == null ? "Not exposed" : bytes(gpu().vram_used_bytes ?? 0)} · Free {gpu().vram_free_bytes == null ? "Not exposed" : bytes(gpu().vram_free_bytes ?? 0)}</Text>
+                    <Text class="text-xs text-muted-foreground">Shared GPU memory {gpu().shared_memory_used_bytes == null ? "usage not exposed" : bytes(gpu().shared_memory_used_bytes ?? 0) + " used"} · Capacity {gpu().shared_memory_total_bytes == null ? "not exposed" : bytes(gpu().shared_memory_total_bytes ?? 0)}</Text>
                     <Text class="text-xs text-muted-foreground">Memory type: {gpu().memory_type || "Unknown"} · Usage telemetry: {gpu().memory_usage_status || "not_exposed"}</Text>
                   </View>
                 )}</Each>
