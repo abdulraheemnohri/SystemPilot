@@ -289,6 +289,20 @@ function App() {
   const directoryStatus = signal("Choose a directory path and run a bounded scan.");
   const fileListing = signal<FileListing | null>(null);
   const fileExplorerStatus = signal("Enter a directory path and select Open directory.");
+  const fileQuery = signal("");
+  const fileKindFilter = signal("all");
+  const fileSort = signal("name");
+  const visibleFileEntries = () => {
+    const query = fileQuery().trim().toLowerCase();
+    return (fileListing()?.entries ?? []).filter((entry) =>
+      (fileKindFilter() === "all" || entry.kind === fileKindFilter()) &&
+      (!query || entry.name.toLowerCase().includes(query) || entry.path.toLowerCase().includes(query))
+    ).slice().sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === "directory" ? -1 : b.kind === "directory" ? 1 : 0;
+      if (fileSort() === "size") return (b.size_bytes ?? -1) - (a.size_bytes ?? -1) || a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    });
+  };
   const automationEnabled = signal(false);
   const automationStatus = signal("Local threshold rules are off.");
   const lastAutomationFingerprint = signal("");
@@ -759,8 +773,13 @@ function App() {
                   <View class="rounded-xl border border-border p-3" style={{ gap: 8 }}>
                     <Text class="text-xs font-semibold text-muted-foreground">CURRENT DIRECTORY</Text>
                     <Text class="text-sm text-foreground">{fileListing()!.path}</Text>
-                    <Text class="text-xs text-muted-foreground">{fileListing()!.entries.length} entries · {fileListing()!.truncated ? "listing capped" : "complete direct-child listing"}</Text>
-                    <Each of={fileListing()!.entries}>{(entry) => (
+                    <Text class="text-xs text-muted-foreground">{visibleFileEntries().length} of {fileListing()!.entries.length} entries shown · {fileListing()!.truncated ? "listing capped at 200" : "complete direct-child listing"}</Text>
+                    <Input value={fileQuery()} onChange={({ value }) => fileQuery.set(value)} placeholder="Search names or paths…" accessibilityLabel="Search files and directories" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 10 }} />
+                    <View class="flex-row flex-wrap gap-2">
+                      {(["all", "directory", "file"] as const).map((kind) => <BaseButton onPress={() => fileKindFilter.set(kind)} class={fileKindFilter() === kind ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg border border-border px-3 py-2"}><Text class={fileKindFilter() === kind ? "text-xs font-semibold text-primary-foreground" : "text-xs text-foreground"}>{kind === "all" ? "All items" : kind === "directory" ? "Folders" : "Files"}</Text></BaseButton>)}
+                      <BaseButton onPress={() => fileSort.set(fileSort() === "name" ? "size" : "name")} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">Sort: {fileSort() === "name" ? "Name" : "Size"} ↕</Text></BaseButton>
+                    </View>
+                    <Each of={visibleFileEntries()}>{(entry) => (
                       <View class="flex-row items-center justify-between border-b border-border py-2" style={{ gap: 8 }}>
                         <View class="flex-1" style={{ gap: 3 }}>
                           <Text class="text-sm font-semibold text-foreground">{entry().kind === "directory" ? "▰ " : entry().kind === "file" ? "▤ " : "◇ "}{entry().name}</Text>
@@ -769,7 +788,7 @@ function App() {
                         {entry().kind === "directory" ? <BaseButton onPress={() => openDirectory(entry().path)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs font-semibold text-foreground">Open</Text></BaseButton> : null}
                       </View>
                     )}</Each>
-                    {fileListing()!.entries.length === 0 ? <Text class="text-sm text-muted-foreground">This directory is empty or contains no readable direct children.</Text> : null}
+                    {fileListing()!.entries.length === 0 ? <Text class="text-sm text-muted-foreground">This directory is empty or contains no readable direct children.</Text> : visibleFileEntries().length === 0 ? <Text class="text-sm text-muted-foreground">No items match the current search and filter.</Text> : null}
                   </View>
                 ) : null}
                 <View class="rounded-xl bg-muted p-3" style={{ gap: 4 }}>
