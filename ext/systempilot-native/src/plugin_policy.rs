@@ -114,6 +114,16 @@ pub(crate) fn evaluate_plugin_manifest(
         "granted_capabilities": []
     });
 
+    let Ok(signed_fields) = serde_json::from_str::<Value>(payload) else {
+        return deny_verified("Signed payload must be a JSON object.");
+    };
+    if !signed_fields.is_object()
+        || signed_fields.get("plugin_id").and_then(Value::as_str) != Some(plugin_id)
+        || signed_fields.get("version").and_then(Value::as_str) != Some(version)
+        || signed_fields.get("capabilities") != manifest.get("capabilities")
+    {
+        return deny_verified("Manifest identity or capabilities do not match the signed payload.");
+    }
     let Some(requested) = manifest.get("capabilities").and_then(Value::as_array) else {
         return deny_verified("Manifest capabilities must be an array.");
     };
@@ -156,9 +166,12 @@ mod tests {
 
     fn signed_manifest(capabilities: &str) -> (String, String) {
         let signing = SigningKey::from_bytes(&[7u8; 32]);
-        let payload = r#"{"plugin_id":"sample.metrics","version":"1.0.0"}"#;
+        let payload = format!(r#"{{"plugin_id":"sample.metrics","version":"1.0.0","capabilities":{}}}"#, capabilities);
         let signature = signing.sign(payload.as_bytes());
         let manifest = format!(
+            r#"{{"plugin_id":"sample.metrics","version":"1.0.0","key_id":"test-root","signed_payload":{},"signature":"{}","capabilities":{}}}"#,
+            serde_json::to_string(&payload).unwrap(), hex(&signature.to_bytes()), capabilities
+        );
             r#"{{"plugin_id":"sample.metrics","version":"1.0.0","key_id":"test-root","signed_payload":{},"signature":"{}","capabilities":{}}}"#,
             serde_json::to_string(payload).unwrap(), hex(&signature.to_bytes()), capabilities
         );
@@ -190,6 +203,16 @@ mod tests {
         let changed = manifest.replace("sample.metrics", "tampered.metrics");
         let result = evaluate_plugin_manifest(&changed, &trust, "[]");
         assert_eq!(result["accepted"], false);
+    }
+
+    #[test]
+    fn capability_tampering_is_rejected_even_when_outer_manifest_is_changed() {
+        let (manifest, trust) = signed_manifest(r#"["telemetry.read"]"#);
+        let tampered = manifest.replace(r#"["telemetry.read"]"#, r#"["telemetry.read","process.read"]"#);
+        let result = evaluate_plugin_manifest(&tampered, &trust, "[]");
+        assert_eq!(result["accepted"], false);
+        assert_eq!(result["signature_valid"], true);
+        assert_eq!(result["reason"], "Manifest identity or capabilities do not match the signed payload.");
     }
 
     #[test]
