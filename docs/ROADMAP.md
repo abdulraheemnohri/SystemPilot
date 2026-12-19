@@ -13,6 +13,11 @@
 - [x] Opt-in 5/15/30/60-second foreground refresh with lifecycle-aware pause/resume
 - [x] Local resource history capped at 30 samples and user-controlled persistence
 - [x] CPU, memory and storage trend visualization
+- [x] Physical RAM used/available/total and swap/pagefile used/total telemetry
+- [x] Virtual-memory backing capacity/usage summary (physical RAM + swap; distinguished from process address-space and commit limit)
+- [x] Linux cache, buffers, commit accounting and active swap-device inventory (including zram when exposed)
+- [x] GPU dedicated VRAM capacity/used/free where driver APIs expose it; AMD GTT/shared GPU memory separately
+- [x] Windows adapter-memory capacity and macOS System Profiler GPU memory labels, with unsupported live usage explicitly unavailable
 - [x] CPU core inventory and frequencies where exposed
 - [x] Best-effort temperature sensor inventory
 - [x] Network interface counters and mounted volume capacity
@@ -89,6 +94,7 @@
 - macOS TCC authorization must use each framework's public authorization APIs in a signed app target. Reading private TCC databases is not an acceptable substitute.
 - Windows token integrity is not proof of access to a specific registry key, service or file. Diagnostics must remain resource-specific and must never elevate.
 - Accelerator identity and vendor/driver signatures do not prove runtime availability, utilization, TOPS or memory capacity. Unsupported values remain absent.
+- GPU memory telemetry is driver/OS dependent. Linux DRM may expose dedicated VRAM and AMD GTT usage; Windows WMI is capacity-only and may be width-limited; macOS System Profiler is capacity metadata only. Shared/unified memory is not double-counted as dedicated VRAM.
 - Foreground lifecycle-aware sampling is not an OS-managed background service.
 - Plugin execution remains disabled. Ed25519 signature verification, configured trust-key lookup, revocation checks and a strict capability allow-list are implemented as a policy evaluator, but protected trust-root provisioning, persistent revocation management and platform sandbox enforcement remain pending.
 - Release artifacts remain unverified until each target has a native build, signing configuration, install test and artifact-retention workflow.
