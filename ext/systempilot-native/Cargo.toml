@@ -5,13 +5,15 @@ edition = "2021"
 publish = false
 
 [dependencies]
-[target.'cfg(target_os = "android")'.dependencies]
-nsh = { package = "nsh-platform-android", version = "=0.10.1" }
-ndk-context = "=0.1.1"
-
 # Use the crates.io release consumed by the NSH-generated app crate.
 # A git-sourced copy creates a second nsh-core type universe and breaks Registry types.
 nsh-core = "=0.10.1"
 serde_json = "1"
+
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))'.dependencies]
 sysinfo = "0.33"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# NSH's public Android activity-result bridge and app Context.
+nsh = { package = "nsh-platform-android", version = "=0.10.1" }
+ndk-context = "=0.1.1"
