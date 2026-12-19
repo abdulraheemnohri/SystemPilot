@@ -59,7 +59,10 @@
 - [x] Platform limitation guidance for Android, iOS, Windows, macOS, Linux, Web, GPUI and TUI
 - [ ] Implement Android runtime permission prompts for app capabilities through NSH permission APIs
 - [x] Add Android Storage Access Framework folder picker using NSH Activity result bridge; request and persist read-only URI grants in app-private storage
-- [ ] Enumerate SAF document-tree children, support nested navigation, detect revoked grants and add explicit grant revocation
+- [x] Enumerate SAF document-tree children using metadata-only ContentResolver queries, capped at 200 results
+- [x] Add nested folder navigation and saved-grant restoration in the Files page
+- [x] Add explicit persisted URI grant revocation and local grant-record removal
+- [ ] Validate SAF behavior, revoked-grant recovery and provider compatibility on Android devices
 - [ ] Implement iOS privacy usage descriptions and supported entitlement/status reporting (requires Xcode target configuration)
 - [ ] Implement macOS TCC status/request integration through app-specific public APIs (requires signed app target and entitlement configuration)
 - [x] Read-only Windows token-integrity reporting; per-key registry access remains unchecked
