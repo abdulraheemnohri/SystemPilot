@@ -40,6 +40,40 @@ impl SystemInfo {
     pub fn directory_entries(path: String, allowed: bool) -> String {
         directory_entries_with_permission(path, allowed)
     }
+
+    /// Enumerate one level of the persisted Android document tree (metadata only).
+    pub fn android_folder_entries(document_id: String, allowed: bool) -> String {
+        #[cfg(target_os = "android")]
+        {
+            if !allowed {
+                return serde_json::json!({"supported":true,"entries":[],"error":"Directory analysis permission is denied."}).to_string();
+            }
+            match read_android_folder_entries(&document_id) {
+                Ok(value) => value.to_string(),
+                Err(error) => serde_json::json!({"supported":true,"entries":[],"error":error}).to_string(),
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (document_id, allowed);
+            serde_json::json!({"supported":false,"entries":[],"error":"Android Storage Access Framework is available only on Android."}).to_string()
+        }
+    }
+
+    /// Release the persisted Android read grant and remove its local record.
+    pub fn revoke_android_folder() -> String {
+        #[cfg(target_os = "android")]
+        {
+            match revoke_android_folder_grant() {
+                Ok(()) => serde_json::json!({"success":true}).to_string(),
+                Err(error) => serde_json::json!({"success":false,"error":error}).to_string(),
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            serde_json::json!({"success":false,"error":"Android Storage Access Framework is available only on Android."}).to_string()
+        }
+    }
 }
 
 
@@ -131,11 +165,170 @@ async fn pick_android_folder() -> Result<String, String> {
             .as_secs()
     });
     let path = data_dir.join("android-storage-tree.json");
+    let temp = data_dir.join("android-storage-tree.json.tmp");
     let bytes = serde_json::to_vec_pretty(&record)
         .map_err(|error| format!("Could not encode folder grant: {error}"))?;
-    std::fs::write(&path, bytes)
+    std::fs::write(&temp, bytes)
         .map_err(|error| format!("Could not save folder grant: {error}"))?;
+    std::fs::rename(&temp, &path)
+        .map_err(|error| format!("Could not finalize folder grant: {error}"))?;
     Ok(selected_uri)
+}
+
+
+#[cfg(target_os = "android")]
+fn android_grant_file() -> Result<std::path::PathBuf, String> {
+    let dir = nsh_core::data_dir().ok_or_else(|| "SystemPilot app storage is unavailable.".to_owned())?;
+    Ok(dir.join("android-storage-tree.json"))
+}
+
+#[cfg(target_os = "android")]
+fn read_android_tree_uri() -> Result<String, String> {
+    let path = android_grant_file()?;
+    let bytes = std::fs::read(&path).map_err(|_| "No saved Android folder grant. Choose a folder first.".to_owned())?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "Saved Android folder grant is invalid. Choose the folder again.".to_owned())?;
+    if value.get("schema").and_then(|v| v.as_str()) != Some("systempilot.android-saf.v1")
+        || value.get("access").and_then(|v| v.as_str()) != Some("read_only") {
+        return Err("Saved Android folder grant has an unsupported schema.".to_owned());
+    }
+    value.get("uri").and_then(|v| v.as_str()).map(str::to_owned)
+        .ok_or_else(|| "Saved Android folder grant has no URI.".to_owned())
+}
+
+#[cfg(target_os = "android")]
+fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, String> {
+    use nsh::{jni::objects::{JObject, JObjectArray, JString, JValue}, with_env};
+
+    let tree_uri = read_android_tree_uri()?;
+    let result = with_env(|env| -> jni::errors::Result<serde_json::Value> {
+        let uri_class = env.find_class("android/net/Uri")?;
+        let tree_string = env.new_string(&tree_uri)?;
+        let tree_uri_obj = env.call_static_method(
+            uri_class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
+            &[JValue::Object(&tree_string)],
+        )?.l()?;
+
+        let documents = env.find_class("android/provider/DocumentsContract")?;
+        let root_id = env.call_static_method(
+            &documents, "getTreeDocumentId", "(Landroid/net/Uri;)Ljava/lang/String;",
+            &[JValue::Object(&tree_uri_obj)],
+        )?.l()?;
+        let root_id = JString::from(root_id);
+        let root_id = String::from(env.get_string(&root_id)?);
+        let current_id = if document_id.is_empty() { root_id } else { document_id.to_owned() };
+        if current_id.len() > 4096 || current_id.contains('\0') {
+            return Err(jni::errors::Error::JavaException);
+        }
+
+        let current = env.new_string(&current_id)?;
+        let children_uri = env.call_static_method(
+            &documents,
+            "buildChildDocumentsUriUsingTree",
+            "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;",
+            &[JValue::Object(&tree_uri_obj), JValue::Object(&current)],
+        )?.l()?;
+
+        let projection = env.new_object_array(4, "java/lang/String", JObject::null())?;
+        for (index, column) in ["document_id", "_display_name", "mime_type", "_size"].iter().enumerate() {
+            let value = env.new_string(column)?;
+            env.set_object_array_element(&projection, index as i32, value)?;
+        }
+        let resolver_context = ndk_context::android_context().context();
+        let context = unsafe { JObject::from_raw(resolver_context as nsh::jni::sys::jobject) };
+        let resolver = env.call_method(
+            &context, "getContentResolver", "()Landroid/content/ContentResolver;", &[]
+        )?.l()?;
+        let cursor = env.call_method(
+            &resolver,
+            "query",
+            "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;",
+            &[
+                JValue::Object(&children_uri),
+                JValue::Object(&projection),
+                JValue::Object(&JObject::null()),
+                JValue::Object(&JObject::null()),
+                JValue::Object(&JObject::null()),
+            ],
+        )?.l()?;
+        if cursor.is_null() {
+            return Err(jni::errors::Error::JavaException);
+        }
+
+        let mut entries = Vec::new();
+        while env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
+            if entries.len() >= 200 {
+                break;
+            }
+            let read_string = |env: &mut jni::JNIEnv<'_>, column: &str| -> jni::errors::Result<String> {
+                let name = env.new_string(column)?;
+                let index = env.call_method(
+                    &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&name)]
+                )?.i()?;
+                if index < 0 { return Ok(String::new()); }
+                let value = env.call_method(&cursor, "getString", "(I)Ljava/lang/String;", &[JValue::Int(index)])?.l()?;
+                if value.is_null() { return Ok(String::new()); }
+                let value = JString::from(value);
+                Ok(String::from(env.get_string(&value)?))
+            };
+            let child_id = read_string(env, "document_id")?;
+            let name = read_string(env, "_display_name")?;
+            let mime = read_string(env, "mime_type")?;
+            let size_index_name = env.new_string("_size")?;
+            let size_index = env.call_method(
+                &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&size_index_name)]
+            )?.i()?;
+            let size = if size_index >= 0 {
+                env.call_method(&cursor, "getLong", "(I)J", &[JValue::Int(size_index)])?.j()?
+            } else { -1 };
+            let directory = mime == "vnd.android.document/directory";
+            entries.push(serde_json::json!({
+                "name": name,
+                "path": child_id,
+                "kind": if directory { "directory" } else { "file" },
+                "size_bytes": if directory || size < 0 { serde_json::Value::Null } else { serde_json::json!(size as u64) }
+            }));
+        }
+        env.call_method(&cursor, "close", "()V", &[])?;
+        Ok(serde_json::json!({
+            "supported": true,
+            "path": current_id,
+            "parent_path": null,
+            "entries": entries,
+            "truncated": entries.len() >= 200
+        }))
+    }).map_err(|error| format!("Android document provider could not list this folder. The saved grant may have been revoked: {error}"))?;
+    Ok(result)
+}
+
+#[cfg(target_os = "android")]
+fn revoke_android_folder_grant() -> Result<(), String> {
+    use nsh::{jni::objects::{JObject, JValue}, with_env};
+    let path = android_grant_file()?;
+    if path.exists() {
+        if let Ok(uri_string) = read_android_tree_uri() {
+            let _ = with_env(|env| -> jni::errors::Result<()> {
+                let uri_class = env.find_class("android/net/Uri")?;
+                let value = env.new_string(&uri_string)?;
+                let uri = env.call_static_method(
+                    uri_class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
+                    &[JValue::Object(&value)],
+                )?.l()?;
+                let raw_context = ndk_context::android_context().context();
+                let context = unsafe { JObject::from_raw(raw_context as nsh::jni::sys::jobject) };
+                let resolver = env.call_method(
+                    &context, "getContentResolver", "()Landroid/content/ContentResolver;", &[]
+                )?.l()?;
+                env.call_method(
+                    &resolver, "releasePersistableUriPermission", "(Landroid/net/Uri;I)V",
+                    &[JValue::Object(&uri), JValue::Int(1)],
+                )?;
+                Ok(())
+            });
+        }
+        std::fs::remove_file(&path).map_err(|error| format!("Could not remove saved folder grant: {error}"))?;
+    }
+    Ok(())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
