@@ -87,7 +87,7 @@ async fn pick_android_folder() -> Result<String, String> {
     let data_dir = nsh_core::data_dir()
         .ok_or_else(|| "SystemPilot app storage is unavailable on this thread.".to_owned())?;
 
-    let started = with_env(|env| -> nsh::nsh::jni::errors::Result<std::pin::Pin<Box<dyn std::future::Future<Output = Result<activity::ActivityResult, activity::ActivityError>> + Send + 'static>>> {
+    let started = with_env(|env| -> nsh::jni::errors::Result<std::pin::Pin<Box<dyn std::future::Future<Output = Result<activity::ActivityResult, activity::ActivityError>> + Send + 'static>>> {
         let action = env.new_string("android.intent.action.OPEN_DOCUMENT_TREE")?;
         let intent = env.new_object(
             "android/content/Intent",
