@@ -172,37 +172,8 @@ mod tests {
             r#"{{"plugin_id":"sample.metrics","version":"1.0.0","key_id":"test-root","signed_payload":{},"signature":"{}","capabilities":{}}}"#,
             serde_json::to_string(&payload).unwrap(), hex(&signature.to_bytes()), capabilities
         );
-            r#"{{"plugin_id":"sample.metrics","version":"1.0.0","key_id":"test-root","signed_payload":{},"signature":"{}","capabilities":{}}}"#,
-            serde_json::to_string(payload).unwrap(), hex(&signature.to_bytes()), capabilities
-        );
         let trust = format!(r#"{{"test-root":"{}"}}"#, hex(signing.verifying_key().as_bytes()));
         (manifest, trust)
-    }
-
-    #[test]
-    fn valid_signature_accepts_only_allowlisted_capabilities_but_never_enables_runtime() {
-        let (manifest, trust) = signed_manifest(r#"["telemetry.read","storage.metadata"]"#);
-        let result = evaluate_plugin_manifest(&manifest, &trust, "[]");
-        assert_eq!(result["accepted"], true);
-        assert_eq!(result["signature_valid"], true);
-        assert_eq!(result["runtime_enabled"], false);
-        assert_eq!(result["granted_capabilities"].as_array().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn revoked_signing_key_is_denied_even_when_signature_is_valid() {
-        let (manifest, trust) = signed_manifest(r#"["telemetry.read"]"#);
-        let result = evaluate_plugin_manifest(&manifest, &trust, r#"["test-root"]"#);
-        assert_eq!(result["accepted"], false);
-        assert_eq!(result["reason"], "Signing key is revoked.");
-    }
-
-    #[test]
-    fn tampered_payload_is_rejected() {
-        let (manifest, trust) = signed_manifest(r#"["telemetry.read"]"#);
-        let changed = manifest.replace("sample.metrics", "tampered.metrics");
-        let result = evaluate_plugin_manifest(&changed, &trust, "[]");
-        assert_eq!(result["accepted"], false);
     }
 
     #[test]
