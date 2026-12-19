@@ -57,7 +57,7 @@
 - [x] Destructive capabilities are not grantable
 - [x] Permission Center explains app consent versus OS authorization
 - [x] Platform limitation guidance for Android, iOS, Windows, macOS, Linux, Web, GPUI and TUI
-- [ ] Implement Android runtime permission prompts for app capabilities through NSH permission APIs
+- [x] Confirm current Android read-only inventory requires no additional runtime permissions; SAF access is granted explicitly through the system document picker
 - [x] Add Android Storage Access Framework folder picker using NSH Activity result bridge; request and persist read-only URI grants in app-private storage
 - [x] Enumerate SAF document-tree children using metadata-only ContentResolver queries, capped at 200 results
 - [x] Add nested folder navigation and saved-grant restoration in the Files page
