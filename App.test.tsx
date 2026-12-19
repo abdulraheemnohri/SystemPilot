@@ -82,7 +82,7 @@ test("history analytics summarize retained CPU, memory and storage samples", asy
   await app.press("role:button[History]");
   expect(app.texts().join("\n")).toContain("Trend analytics · current history window");
   expect(app.texts().join("\n")).toContain("Physical memory");
-  expect(app.texts().join("\n")).toContain("Average");
+  expect(app.texts().join("\n")).toContain("average");
   expect(app.texts().join("\n")).toContain("Min");
   expect(app.texts().join("\n")).toContain("Max");
   expect(app.texts().join("\n")).toContain("Change");
