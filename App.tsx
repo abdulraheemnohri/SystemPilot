@@ -985,7 +985,7 @@ function App() {
                     </View>
                   ))}
                   <Text class="font-semibold text-foreground">Platform permission availability</Text>
-                  <Text class="text-xs text-muted-foreground">Linux reports effective UID, capability mask and procfs/sysfs readability. Windows reports current token integrity. Android/iOS runtime prompts and file-picker grants still require native UI bridges; macOS TCC requires app-specific public authorization APIs. Web remains sandboxed. GPUI/TUI inherit the host adapter.</Text>
+                  <Text class="text-xs text-muted-foreground">Linux reports effective UID, capability mask and procfs/sysfs readability. Windows reports current token integrity. Android folder access uses persisted, read-only Storage Access Framework grants. These are separate from app-level consent; current Android inventory does not require additional runtime prompts. iOS privacy prompts and macOS TCC still require native public API integration. Web remains sandboxed. GPUI/TUI inherit the host adapter.</Text>
                   <Text class="text-xs text-muted-foreground">A diagnostic status is not a grant. SystemPilot never requests root, administrator elevation, jailbreak access or changes to OS security settings.</Text>
                   <Text class="font-semibold text-foreground">Never grantable</Text>
                   <Text class="text-xs text-muted-foreground">Process termination · service start/stop/enable/disable · startup modification · firewall mutation · automatic elevation · remote telemetry upload.</Text>
