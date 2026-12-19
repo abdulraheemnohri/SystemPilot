@@ -420,6 +420,7 @@ function App() {
   const pluginPolicyResult = signal("");
   const pluginTrustStatus = signal("Plugin trust store is loading…");
   const pluginTrustReady = signal(false);
+  const pluginTrustHealthy = signal(false);
 
   const directoryPath = signal("");
   const directoryReport = signal<DirectoryReport | null>(null);
@@ -490,6 +491,7 @@ function App() {
       }
       trustedPluginKeys.set(safeTrust);
       revokedPluginKeys.set(revokedIds);
+      pluginTrustHealthy.set(true);
       pluginTrustStatus.set("Local trust store loaded · " + Object.keys(safeTrust).length + " trusted keys · " + revokedIds.length + " revoked keys.");
     } catch {
       trustedPluginKeys.set({});
@@ -508,7 +510,7 @@ function App() {
     Storage.setItem("systempilot.plugin-revocations.v1", JSON.stringify(revokedPluginKeys())).catch(() => pluginTrustStatus.set("Could not persist revocation list."));
   };
   const addPluginTrustKey = () => {
-    if (!pluginTrustReady()) { pluginTrustStatus.set("Wait for the local trust store to finish loading."); return; }
+    if (!pluginTrustReady() || !pluginTrustHealthy()) { pluginTrustStatus.set("Plugin trust storage is not verified. Repair or clear the app-local trust data before continuing."); return; }
     const id = pluginKeyIdInput().trim();
     const key = pluginPublicKeyInput().trim().toLowerCase();
     if (!/^[a-zA-Z0-9._-]{1,64}$/.test(id)) { pluginTrustStatus.set("Key ID must be 1–64 letters, digits, dots, underscores or hyphens."); return; }
@@ -538,7 +540,7 @@ function App() {
     recordAudit("Plugin signing key revoked: " + id);
   };
   const evaluatePluginManifest = () => {
-    if (!pluginTrustReady()) { pluginPolicyResult.set("Wait for the local trust store to finish loading; manifests remain denied."); return; }
+    if (!pluginTrustReady() || !pluginTrustHealthy()) { pluginPolicyResult.set("Plugin trust storage is not verified; manifest evaluation is blocked and manifests remain denied."); return; }
     if (!pluginManifestInput().trim()) { pluginPolicyResult.set("Paste a signed plugin manifest JSON object first."); return; }
     try {
       const result = JSON.parse(SystemInfo.evaluatePluginManifest(pluginManifestInput(), JSON.stringify(trustedPluginKeys()), JSON.stringify(revokedPluginKeys()))) as Record<string, unknown>;
