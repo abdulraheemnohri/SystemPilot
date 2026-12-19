@@ -308,6 +308,7 @@ function App() {
     });
   };
   const automationEnabled = signal(false);
+  const automationThresholds = signal({ cpu: 80, memory: 85, storage: 90 });
   const automationStatus = signal("Local threshold rules are off.");
   const lastAutomationFingerprint = signal("");
   const page = signal("Overview");
@@ -336,6 +337,7 @@ function App() {
     historyReady.set(true);
   });
   Storage.getItem("systempilot.audit.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as string[] : []; if (Array.isArray(parsed)) auditLog.set(parsed.filter((x) => typeof x === "string").slice(0, 100)); } catch {} }).catch(() => {});
+  Storage.getItem("systempilot.automation.thresholds.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const safe = { cpu: 80, memory: 85, storage: 90 }; for (const key of ["cpu", "memory", "storage"] as const) { const value = parsed[key]; if (typeof value === "number" && Number.isInteger(value) && value >= 50 && value <= 99) safe[key] = value; } automationThresholds.set(safe); } catch { automationThresholds.set({ cpu: 80, memory: 85, storage: 90 }); } }).catch(() => {});
   Storage.getItem("systempilot.automation.enabled.v1").then(async (stored) => { await permissionsReady; const allowed = stored === "true" && permissions().automation_rules; automationEnabled.set(allowed); if (stored === "true" && !allowed) { automationStatus.set("Saved automation preference ignored because Local automation rules permission is denied."); Storage.setItem("systempilot.automation.enabled.v1", "false").catch(() => {}); } }).catch(() => {});
   const recordAudit = (message: string) => { const next = [(new Date()).toLocaleString() + " · " + message, ...auditLog()].slice(0, 100); auditLog.set(next); Storage.setItem("systempilot.audit.v1", JSON.stringify(next)).catch(() => {}); };
   const selectedPid = signal<number | null>(null);
@@ -352,15 +354,25 @@ function App() {
   const evaluateAutomation = (value: Snapshot) => {
     if (!automationEnabled()) { automationStatus.set("Local threshold rules are off."); lastAutomationFingerprint.set(""); return; }
     const warnings: string[] = [];
-    if (value.cpu_percent >= 80) warnings.push("CPU ≥ 80%");
-    if (percent(value.memory_used_bytes, value.memory_total_bytes) >= 85) warnings.push("Memory ≥ 85%");
-    if (percent(value.storage_used_bytes, value.storage_total_bytes) >= 90) warnings.push("Storage ≥ 90%");
+    const thresholds = automationThresholds();
+    if (value.cpu_percent >= thresholds.cpu) warnings.push("CPU ≥ " + thresholds.cpu + "%");
+    if (percent(value.memory_used_bytes, value.memory_total_bytes) >= thresholds.memory) warnings.push("Memory ≥ " + thresholds.memory + "%");
+    if (percent(value.storage_used_bytes, value.storage_total_bytes) >= thresholds.storage) warnings.push("Storage ≥ " + thresholds.storage + "%");
     const fingerprint = warnings.join(" · ");
     automationStatus.set(fingerprint ? "Threshold alert: " + fingerprint : "All monitored resources are below alert thresholds.");
     if (fingerprint && fingerprint !== lastAutomationFingerprint()) recordAudit("Automation alert: " + fingerprint);
     lastAutomationFingerprint.set(fingerprint);
   };
   const setAutomation = (enabled: boolean) => { if (enabled && !permissions().automation_rules) { automationStatus.set("Grant Local automation rules permission in Settings first."); return; } automationEnabled.set(enabled); Storage.setItem("systempilot.automation.enabled.v1", String(enabled)).catch(() => {}); lastAutomationFingerprint.set(""); automationStatus.set(enabled ? "Rules enabled; evaluated on each refresh." : "Local threshold rules are off."); recordAudit("Automation rules " + (enabled ? "enabled" : "disabled")); if (enabled) evaluateAutomation(snapshot()); };
+  const setAutomationThreshold = (key: "cpu" | "memory" | "storage", value: number) => {
+    if (!Number.isInteger(value) || value < 50 || value > 99) return;
+    const next = { ...automationThresholds(), [key]: value };
+    automationThresholds.set(next);
+    Storage.setItem("systempilot.automation.thresholds.v1", JSON.stringify(next)).catch(() => {});
+    lastAutomationFingerprint.set("");
+    recordAudit("Automation " + key + " threshold set to " + value + "%");
+    if (automationEnabled()) evaluateAutomation(snapshot());
+  };
   const scanDirectory = () => {
     if (!permissions().directory_analysis) { directoryStatus.set("Grant Directory analysis permission in Settings first."); return; }
     const path = directoryPath().trim();
@@ -466,17 +478,24 @@ function App() {
   };
   const exportSettings = async () => {
     if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
-    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), automation_enabled: automationEnabled(), permissions: permissions() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
+    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), automation_enabled: automationEnabled(), automation_thresholds: automationThresholds(), permissions: permissions() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
     catch { exportStatus.set("Clipboard access denied or unavailable"); }
   };
   const importSettings = async () => {
     if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
     try {
       const raw = await Clipboard.readText();
-      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; permissions?: Record<string, unknown> };
-      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30, 60].includes(Number(parsed.auto_refresh_seconds)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
+      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; automation_thresholds?: Record<string, unknown>; permissions?: Record<string, unknown> };
+      const importedThresholds = parsed.automation_thresholds;
+      const thresholdsValid = importedThresholds === undefined || (["cpu", "memory", "storage"] as const).every((key) => typeof importedThresholds[key] === "number" && Number.isInteger(importedThresholds[key]) && (importedThresholds[key] as number) >= 50 && (importedThresholds[key] as number) <= 99);
+      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30, 60].includes(Number(parsed.auto_refresh_seconds)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean") || !thresholdsValid) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
       if (parsed.permissions && typeof parsed.permissions === "object") { const imported = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed.permissions[definition.id] === "boolean") imported[definition.id] = parsed.permissions[definition.id] as boolean; permissions.set(imported); Storage.setItem("systempilot.permissions.v1", JSON.stringify(imported)).catch(() => {}); const current = applyPermissionPreferences(readSnapshot(imported), imported); snapshot.set(current); if (!imported.process_inventory) selectedPid.set(null); if (!imported.directory_analysis) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); androidFolderStack.set([]); androidFolderStatus.set("Directory analysis permission is disabled; Android folder listing cleared."); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (!imported.local_history) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } else { history.set([toResourceSample(current)]); historyStatus.set("Local history permission granted"); } if (!imported.automatic_monitoring) setAutoRefresh(0); if (!imported.automation_rules) setAutomation(false); if (!imported.clipboard_export) exportStatus.set("Clipboard access permission revoked by imported settings."); }
       setAutoRefresh(Number(parsed.auto_refresh_seconds));
+      if (importedThresholds) {
+        const next = { cpu: importedThresholds.cpu as number, memory: importedThresholds.memory as number, storage: importedThresholds.storage as number };
+        automationThresholds.set(next);
+        Storage.setItem("systempilot.automation.thresholds.v1", JSON.stringify(next)).catch(() => {});
+      }
       if (typeof parsed.automation_enabled === "boolean") setAutomation(parsed.automation_enabled);
       exportStatus.set("Settings imported and saved on this device"); recordAudit("Settings imported from clipboard");
     } catch { exportStatus.set("Could not read valid settings from clipboard"); }
@@ -938,7 +957,20 @@ function App() {
                 <Text class="text-xs text-muted-foreground">Rules run only when SystemPilot takes a snapshot. No background service, network call or remote notification.</Text>
                 <View class="rounded-xl bg-muted p-3" style={{ gap: 4 }}><Text class="text-sm font-semibold text-foreground">{automationEnabled() ? "Automation enabled" : "Automation disabled"}</Text><Text class="text-xs text-muted-foreground">{automationStatus()}</Text></View>
                 <BaseButton onPress={() => setAutomation(!automationEnabled())} class="self-start rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">{automationEnabled() ? "Disable rules" : "Enable rules"}</Text></BaseButton>
-                <Text class="text-sm text-foreground">CPU utilization ≥ 80%</Text><Text class="text-sm text-foreground">Memory utilization ≥ 85%</Text><Text class="text-sm text-foreground">Storage utilization ≥ 90%</Text>
+                {(["cpu", "memory", "storage"] as const).map((key) => (
+                  <View class="rounded-xl border border-border p-3" style={{ gap: 8 }}>
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-sm font-semibold text-foreground">{key === "cpu" ? "CPU" : key === "memory" ? "Memory" : "Storage"} threshold</Text>
+                      <Text class="text-sm font-semibold text-foreground">{automationThresholds()[key]}%</Text>
+                    </View>
+                    <View class="flex-row flex-wrap gap-2">
+                      <BaseButton disabled={automationThresholds()[key] <= 50} onPress={() => setAutomationThreshold(key, automationThresholds()[key] - 5)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">−5%</Text></BaseButton>
+                      <BaseButton disabled={automationThresholds()[key] <= 50} onPress={() => setAutomationThreshold(key, automationThresholds()[key] - 1)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">−1%</Text></BaseButton>
+                      <BaseButton disabled={automationThresholds()[key] >= 99} onPress={() => setAutomationThreshold(key, automationThresholds()[key] + 1)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">+1%</Text></BaseButton>
+                      <BaseButton disabled={automationThresholds()[key] >= 99} onPress={() => setAutomationThreshold(key, automationThresholds()[key] + 5)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs text-foreground">+5%</Text></BaseButton>
+                    </View>
+                  </View>
+                ))}
                 <BaseButton onPress={() => { evaluateAutomation(snapshot()); recordAudit("Automation rules evaluated manually"); }} class="self-start rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Evaluate now</Text></BaseButton>
               </View>
             ) : page() === "Security" ? (
