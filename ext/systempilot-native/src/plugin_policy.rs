@@ -7,6 +7,7 @@
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 const ALLOWED_CAPABILITIES: &[&str] = &[
     "telemetry.read",
@@ -47,6 +48,17 @@ fn hex_digit(value: u8) -> Option<u8> {
         b'A'..=b'F' => Some(value - b'A' + 10),
         _ => None,
     }
+}
+
+/// Return a SHA-256 fingerprint for a 32-byte Ed25519 public key.
+/// The digest is an identity aid, not proof of publisher identity.
+pub fn plugin_key_fingerprint(public_key_hex: &str) -> String {
+    let Some(public_key) = decode_hex::<32>(public_key_hex) else {
+        return "Invalid Ed25519 public key".to_string();
+    };
+    let digest = Sha256::digest(public_key);
+    let fingerprint = digest.iter().map(|byte| format!("{byte:02X}")).collect::<String>();
+    format!("SHA256:{fingerprint}")
 }
 
 /// Verify a manifest against an explicitly configured trust map and revocation
@@ -265,6 +277,15 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn public_key_fingerprint_is_stable_and_rejects_invalid_keys() {
+        let fingerprint = plugin_key_fingerprint(&"00".repeat(32));
+        assert!(fingerprint.starts_with("SHA256:"));
+        assert_eq!(fingerprint.len(), 71);
+        assert_eq!(plugin_key_fingerprint(&"0g".repeat(32)), "Invalid Ed25519 public key");
+        assert_eq!(plugin_key_fingerprint("abcd"), "Invalid Ed25519 public key");
+    }
+
     fn malformed_trust_and_revocation_stores_fail_closed() {
         let (manifest, _) = signed_manifest(r#"["telemetry.read"]"#);
         assert_eq!(evaluate_plugin_manifest(&manifest, "invalid", "[]")["accepted"], false);
