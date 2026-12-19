@@ -6,7 +6,7 @@
 - [x] Explicit browser/WASM unsupported capability response
 - [x] Read-only process inventory and detail inspection
 - [x] Rust and NSH headless test scaffolds
-- [ ] Verify CI on the latest commit and fix all failures (Android bindgen target/sysroot and UI viewport fixes committed; latest run 50493620262 pending)
+- [ ] Verify CI on the latest commit and fix all failures (Android bindgen target/sysroot and UI viewport fixes committed; latest run 50495878624 failed because of an escaped newline in the native module declaration; correction committed, rerun pending)
 - [ ] Verify Android, iOS, Windows, Linux, macOS, GPUI and TUI builds independently (current CI contains Rust host tests and Android/iOS/WASM cross-checks, not complete native app builds)
 
 ## Milestone 1 — Monitoring
@@ -45,7 +45,9 @@
 - [x] Foreground local CPU/memory/storage threshold rules
 - [x] Clipboard JSON export and schema-checked settings import
 - [x] Keyboard shortcuts and accessible input labels
-- [x] Ed25519 signed-manifest verification, explicit trust-key map, revocation checks, bounded capability allow-list and fail-closed policy evaluator (plugin execution intentionally remains disabled)\n- [ ] Persistent trust-root/revocation management UI and protected key provisioning\n- [ ] Runtime sandbox and execution enforcement; no plugin code is loaded or executed by the current evaluator
+- [x] Ed25519 signed-manifest verification, explicit trust-key map, revocation checks, bounded capability allow-list and fail-closed policy evaluator (plugin execution intentionally remains disabled)
+- [ ] Persistent trust-root/revocation management UI and protected key provisioning
+- [ ] Runtime sandbox and execution enforcement; no plugin code is loaded or executed by the current evaluator
 - [ ] Accessibility audit on every target
 
 ## Milestone 4 — Permissions and platform coverage
