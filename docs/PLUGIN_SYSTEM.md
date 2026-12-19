@@ -60,6 +60,12 @@ The Ed25519 signature is verified over the exact UTF-8 bytes of the `signed_payl
 
 The trust map is shaped like `{"publisher-key-2026":"64_HEX_CHARACTER_PUBLIC_KEY"}`. The revocation list is an array of key IDs, for example `["compromised-key-2025"]`. The native evaluator independently validates the trust map and revocation list, enforces a maximum of 256 entries in each, and rejects malformed IDs or public keys. It also caps the manifest at 64 KiB, the signed payload at 16 KiB, the trust JSON at 64 KiB and the revocation JSON at 32 KiB before parsing. These native limits apply even if the UI is bypassed.
 
+## Publisher key fingerprint confirmation
+
+The trust UI computes a SHA-256 fingerprint from the supplied 32-byte Ed25519 public key using the native Rust implementation. Before a key can be added, the user must enter the fingerprint obtained independently from the publisher (for example, a separately authenticated release page or signed communication). The expected and calculated 64-hex-digit digests must match exactly after case and separator normalization. A mismatch or missing expected fingerprint blocks trust and leaves the trust store unchanged.
+
+The fingerprint helps compare key identity; it does not establish publisher identity by itself. The independent channel remains essential. SHA-256 is used as a display/confirmation digest, while Ed25519 verifies plugin manifest signatures.
+
 ## Trust and revocation safeguards
 
 - No signing key is trusted by default.
