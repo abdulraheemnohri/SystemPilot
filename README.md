@@ -16,7 +16,7 @@
 - Capability flags so unsupported functions are not presented as available.
 - Web/WASM fallback explicitly reports host telemetry as unavailable.
 - Unit tests for the native snapshot and NSH headless UI tests.
-- No telemetry upload, automatic elevation or destructive controls.
+- No telemetry upload, automatic elevation or destructive controls. A fail-closed Ed25519 plugin-manifest policy evaluator is present; plugin execution is deliberately disabled until trust-root provisioning and a platform sandbox are available.
 - Opt-in automatic monitoring at 5, 15 or 30 second intervals, with a one-tap off switch and locally persisted preference.
 - Resource history persists locally across launches; automatic refreshes add bounded samples. The History screen charts the last 12 CPU, memory and storage samples. OS background execution may pause timers.
 
