@@ -340,7 +340,13 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
                     "size_bytes": if directory || size < 0 { serde_json::Value::Null } else { serde_json::json!(size as u64) }
                 }));
             }
-    
+            Ok(serde_json::json!({
+                "supported": true,
+                "path": current_id,
+                "parent_path": null,
+                "entries": entries,
+                "truncated": truncated
+            }))
         })();
         // Always close the provider cursor, including when a column read fails.
         let close_result = env.call_method(&cursor, "close", "()V", &[]);
