@@ -238,6 +238,50 @@ function percent(used: number, total: number): number {
   return total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
 }
 
+type ResourceHealth = { level: "limited" | "normal" | "warning" | "critical"; findings: string[]; measured: string[] };
+
+function analyzeResourceHealth(value: Snapshot, grants: PermissionMap): ResourceHealth {
+  if (!grants.system_metrics || !value.capabilities.system_metrics) {
+    return { level: "limited", findings: ["Grant System metrics permission to evaluate CPU, memory, swap and memory-pressure signals."], measured: [] };
+  }
+  const findings: string[] = [];
+  const measured: string[] = [];
+  if (Number.isFinite(value.cpu_percent)) {
+    measured.push("CPU");
+    if (value.cpu_percent >= 95) findings.push("Critical CPU load: " + value.cpu_percent.toFixed(1) + "% at this snapshot.");
+    else if (value.cpu_percent >= 85) findings.push("High CPU load: " + value.cpu_percent.toFixed(1) + "% at this snapshot.");
+  }
+  if (value.memory_total_bytes > 0) {
+    const used = percent(value.memory_used_bytes, value.memory_total_bytes);
+    measured.push("physical memory");
+    if (used >= 95) findings.push("Critical physical-memory use: " + used.toFixed(1) + "%.");
+    else if (used >= 85) findings.push("High physical-memory use: " + used.toFixed(1) + "%.");
+  }
+  if (value.swap_total_bytes > 0) {
+    const used = percent(value.swap_used_bytes, value.swap_total_bytes);
+    measured.push("swap");
+    if (used >= 95) findings.push("Swap/pagefile is nearly full: " + used.toFixed(1) + "% used.");
+    else if (used >= 85) findings.push("Swap/pagefile use is high: " + used.toFixed(1) + "%.");
+  }
+  if (value.memory_pressure_avg10_percent != null && Number.isFinite(value.memory_pressure_avg10_percent)) {
+    measured.push("Linux memory PSI");
+    if (value.memory_pressure_avg10_percent >= 10) findings.push("Severe recent memory stalls: PSI some avg10 is " + value.memory_pressure_avg10_percent.toFixed(2) + "%.");
+    else if (value.memory_pressure_avg10_percent >= 2) findings.push("Elevated recent memory stalls: PSI some avg10 is " + value.memory_pressure_avg10_percent.toFixed(2) + "%.");
+  }
+  if (grants.gpu_inventory) {
+    for (const gpu of value.gpu_devices) {
+      if (gpu.vram_bytes != null && gpu.vram_bytes > 0 && gpu.vram_used_bytes != null) {
+        const used = percent(gpu.vram_used_bytes, gpu.vram_bytes);
+        measured.push(gpu.name + " VRAM");
+        if (used >= 95) findings.push("VRAM nearly full on " + gpu.name + ": " + used.toFixed(1) + "%.");
+        else if (used >= 85) findings.push("High VRAM use on " + gpu.name + ": " + used.toFixed(1) + "%.");
+      }
+    }
+  }
+  const level = findings.some((item) => item.startsWith("Critical") || item.startsWith("Severe") || item.includes("nearly full")) ? "critical" : findings.length ? "warning" : measured.length ? "normal" : "limited";
+  return { level, findings: findings.length ? findings : [measured.length ? "No configured resource-pressure indicators are elevated in this snapshot." : "No supported resource measurements are currently available."], measured };
+}
+
 function duration(seconds: number): string {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
@@ -696,6 +740,15 @@ function App() {
                   <MetricCard title="MEMORY" value={bytes(snapshot().memory_used_bytes)} detail={bytes(snapshot().memory_total_bytes) + " total · " + mem().toFixed(0) + "% used"} amount={mem()} />
                   <MetricCard title="STORAGE" value={bytes(snapshot().storage_used_bytes)} detail={bytes(snapshot().storage_total_bytes) + " total · " + disk().toFixed(0) + "% used"} amount={disk()} />
                 </View>
+                <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 9 }}>
+                  <View class="flex-row items-center justify-between">
+                    <Text class="font-semibold text-foreground">Resource intelligence</Text>
+                    <Text class="text-xs font-semibold text-primary">{analyzeResourceHealth(snapshot(), permissions()).level.toUpperCase()}</Text>
+                  </View>
+                  <Text class="text-xs text-muted-foreground">Measured signals: {analyzeResourceHealth(snapshot(), permissions()).measured.join(" · ") || "None"}</Text>
+                  {analyzeResourceHealth(snapshot(), permissions()).findings.map((finding) => <Text class="text-sm text-foreground">• {finding}</Text>)}
+                  <Text class="text-xs text-muted-foreground">Snapshot-based diagnostics only. These thresholds are heuristics, not a diagnosis, forecast, or proof of a memory leak. Missing metrics are excluded rather than treated as zero.</Text>
+                </View>
                 <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 12 }}>
                   <View class="flex-row items-center justify-between">
                     <Text class="font-semibold text-foreground">Top processes</Text>
@@ -794,7 +847,7 @@ function App() {
                   <Text class="text-xs text-muted-foreground">OS cache: {snapshot().memory_cached_bytes == null ? "Not exposed" : bytes(snapshot().memory_cached_bytes ?? 0)} · Buffers: {snapshot().memory_buffers_bytes == null ? "Not exposed" : bytes(snapshot().memory_buffers_bytes ?? 0)}</Text>
                   <Text class="text-xs text-muted-foreground">Linux commit accounting: {snapshot().memory_committed_bytes == null ? "Not exposed" : bytes(snapshot().memory_committed_bytes ?? 0) + " committed"} · Limit: {snapshot().memory_commit_limit_bytes == null ? "Not exposed" : bytes(snapshot().memory_commit_limit_bytes ?? 0)}</Text>
                   <Text class="text-sm font-semibold text-foreground">Memory pressure (Linux PSI)</Text>
-                  <Text class="text-xs text-muted-foreground">Stall time avg10: {snapshot().memory_pressure_avg10_percent?.toFixed(2) + "%" ?? "Not exposed"} · avg60: {snapshot().memory_pressure_avg60_percent?.toFixed(2) + "%" ?? "Not exposed"} · avg300: {snapshot().memory_pressure_avg300_percent?.toFixed(2) + "%" ?? "Not exposed"}</Text>
+                  <Text class="text-xs text-muted-foreground">Stall time avg10: {snapshot().memory_pressure_avg10_percent == null ? "Not exposed" : snapshot().memory_pressure_avg10_percent.toFixed(2) + "%"} · avg60: {snapshot().memory_pressure_avg60_percent == null ? "Not exposed" : snapshot().memory_pressure_avg60_percent.toFixed(2) + "%"} · avg300: {snapshot().memory_pressure_avg300_percent == null ? "Not exposed" : snapshot().memory_pressure_avg300_percent.toFixed(2) + "%"}</Text>
                   <Text class="text-xs text-muted-foreground">Cumulative memory stall time: {snapshot().memory_pressure_total_us == null ? "Not exposed" : ((snapshot().memory_pressure_total_us ?? 0) / 1000000).toFixed(2) + " seconds"}</Text>
                   <Text class="text-xs text-muted-foreground">PSI measures time tasks are stalled waiting for memory resources; it is a pressure signal, not RAM usage or a prediction. Other operating systems may not expose this interface.</Text>
                   <Text class="text-xs text-muted-foreground">Virtual-memory backing is a capacity summary, not process virtual address-space usage or a promise that all backing is immediately allocatable.</Text>
