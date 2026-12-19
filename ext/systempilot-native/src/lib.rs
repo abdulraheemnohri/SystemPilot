@@ -196,7 +196,7 @@ fn permission_diagnostics_json() -> serde_json::Value {
 
 #[cfg(target_os = "android")]
 fn permission_diagnostics_json() -> serde_json::Value {
-    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"android","account":{"sandboxed":true},"checks":{"runtime_permissions":{"status":"not_checked","detail":"Requires an Android Activity and permission-result bridge"},"storage_access_framework":{"status":"not_checked","detail":"Requires document-picker integration and persisted URI grants"},"app_sandbox":{"status":"granted","detail":"Android application sandbox is enforced by the OS"}},"limitations":["The Rust adapter cannot launch Android permission prompts by itself.","No permissions are requested by this diagnostic."]})
+    serde_json::json!({"schema":"systempilot.permission-diagnostics.v1","platform":"android","account":{"sandboxed":true},"checks":{"runtime_permissions":{"status":"not_checked","detail":"Requires an Android Activity and permission-result bridge"},"storage_access_framework":{"status":"not_checked","detail":"Android folder picker and persistable read-only URI grant are implemented; direct-child document enumeration and grant revocation UI remain pending"},"app_sandbox":{"status":"granted","detail":"Android application sandbox is enforced by the OS"}},"limitations":["The Rust adapter cannot launch Android permission prompts by itself.","No permissions are requested by this diagnostic."]})
 }
 
 #[cfg(target_os = "ios")]
