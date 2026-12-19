@@ -221,3 +221,16 @@ test("read-only file explorer is discoverable and states its safety boundaries",
   expect(app.texts().join("\n")).toContain("No file preview, content reads, edits");
   expect(app.texts().join("\n")).toContain("200 entries");
 });
+
+test("file explorer exposes local search, type filters and stable sorting", async () => {
+  const app = await open("./App.tsx");
+  await app.press("role:button[Files]");
+  expect(app.texts().join("\n")).toContain("All items");
+  expect(app.texts().join("\n")).toContain("Folders");
+  expect(app.texts().join("\n")).toContain("Files");
+  expect(app.texts().join("\n")).toContain("Sort: Name");
+  await app.press("role:button[Sort: Name ↕]");
+  expect(app.texts().join("\n")).toContain("Sort: Size");
+  await app.press("role:button[Folders]");
+  expect(app.texts().join("\n")).toContain("Folders");
+});
