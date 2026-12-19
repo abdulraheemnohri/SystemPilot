@@ -1797,14 +1797,14 @@ mod memory_telemetry_tests {
 
     #[test]
     fn parses_linux_memory_pressure_stall_metrics() {
-        let raw = "some avg10=1.25 avg60=0.50 avg300=0.10 total=987654\\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=123\\n";
+        let raw = "some avg10=1.25 avg60=0.50 avg300=0.10 total=987654\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=123\n";
         assert_eq!(parse_linux_memory_pressure(raw), (Some(1.25), Some(0.50), Some(0.10), Some(987654)));
     }
 
     #[test]
     fn rejects_invalid_or_missing_linux_memory_pressure_values() {
-        assert_eq!(parse_linux_memory_pressure("some avg10=NaN avg60=120.0 avg300=-1 total=nope\\n"), (None, None, None, None));
-        assert_eq!(parse_linux_memory_pressure("full avg10=0.1 avg60=0.1 avg300=0.1 total=1\\n"), (None, None, None, None));
+        assert_eq!(parse_linux_memory_pressure("some avg10=NaN avg60=120.0 avg300=-1 total=nope\n"), (None, None, None, None));
+        assert_eq!(parse_linux_memory_pressure("full avg10=0.1 avg60=0.1 avg300=0.1 total=1\n"), (None, None, None, None));
     }
 
     #[test]
