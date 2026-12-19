@@ -291,6 +291,8 @@ function App() {
   const fileExplorerStatus = signal("Enter a directory path and select Open directory.");
   const androidFolderUri = signal("");
   const androidFolderStatus = signal("No Android folder grant selected.");
+  const androidFolderStack = signal<string[]>([]);
+  const androidFolderLoading = signal(false);
   const fileQuery = signal("");
   const fileKindFilter = signal("all");
   const fileSort = signal("name");
@@ -381,19 +383,65 @@ function App() {
       fileExplorerStatus.set("Directory listing failed; check the path and permissions.");
     }
   };
+  const loadAndroidFolder = async (documentId = "", nextStack: string[] = []) => {
+    if (!permissions().directory_analysis) {
+      androidFolderStatus.set("Grant Directory analysis permission in Settings first.");
+      fileListing.set(null);
+      return;
+    }
+    androidFolderLoading.set(true);
+    androidFolderStatus.set("Reading folder metadata through Android's document provider…");
+    try {
+      const result = JSON.parse(SystemInfo.androidFolderEntries(documentId, true)) as FileListing;
+      if (!result.supported || result.error) {
+        fileListing.set(null);
+        androidFolderStatus.set(result.error || "Android folder access is unavailable.");
+        return;
+      }
+      fileListing.set(result);
+      androidFolderStack.set(nextStack);
+      androidFolderStatus.set(result.truncated ? "Showing the first 200 direct children." : "Folder metadata loaded. File contents were not opened.");
+    } catch (error) {
+      fileListing.set(null);
+      androidFolderStatus.set("Could not list Android folder: " + String(error));
+    } finally {
+      androidFolderLoading.set(false);
+    }
+  };
+  const openAndroidDirectory = (documentId: string) => loadAndroidFolder(documentId, [...androidFolderStack(), documentId]);
+  const goUpAndroidDirectory = () => {
+    const next = androidFolderStack().slice(0, -1);
+    loadAndroidFolder(next[next.length - 1] ?? "", next);
+  };
+  const revokeAndroidFolder = () => {
+    try {
+      const result = JSON.parse(SystemInfo.revokeAndroidFolder()) as { success: boolean; error?: string };
+      if (!result.success) { androidFolderStatus.set(result.error || "Could not revoke Android folder access."); return; }
+      androidFolderUri.set("");
+      androidFolderStack.set([]);
+      fileListing.set(null);
+      androidFolderStatus.set("Persisted Android folder access revoked and local grant record removed.");
+      recordAudit("Android Storage Access Framework grant revoked");
+    } catch (error) {
+      androidFolderStatus.set("Could not revoke Android folder access: " + String(error));
+    }
+  };
   const chooseAndroidFolder = async () => {
     if (!permissions().directory_analysis) { androidFolderStatus.set("Grant Directory analysis permission in Settings first."); return; }
     androidFolderStatus.set("Waiting for Android folder picker…");
     try {
       const uri = await SystemInfo.pickFolder();
       androidFolderUri.set(uri);
-      androidFolderStatus.set("Read-only folder access was persisted by Android.");
       recordAudit("Android Storage Access Framework folder grant saved");
+      await loadAndroidFolder("", []);
     } catch (error) {
       androidFolderStatus.set(String(error));
     }
   };
-  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "process_inventory" && !enabled) selectedPid.set(null); if (id === "directory_analysis" && !enabled) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); if (id === "clipboard_export" && !enabled) exportStatus.set("Clipboard access permission revoked."); };
+  permissionsReady.then(() => {
+    if (snapshot().platform === "android" && permissions().directory_analysis) loadAndroidFolder("", []);
+  }).catch(() => {});
+  const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "process_inventory" && !enabled) selectedPid.set(null); if (id === "directory_analysis" && !enabled) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); androidFolderStack.set([]); androidFolderStatus.set("Directory analysis permission is disabled; Android folder listing cleared. The saved system grant remains until explicitly revoked."); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); if (id === "clipboard_export" && !enabled) exportStatus.set("Clipboard access permission revoked."); };
   const refresh = () => {
     const next = applyPermissionPreferences(readSnapshot(permissions()), permissions());
     evaluateAutomation(next);
@@ -426,7 +474,7 @@ function App() {
       const raw = await Clipboard.readText();
       const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; permissions?: Record<string, unknown> };
       if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
-      if (parsed.permissions && typeof parsed.permissions === "object") { const imported = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed.permissions[definition.id] === "boolean") imported[definition.id] = parsed.permissions[definition.id] as boolean; permissions.set(imported); Storage.setItem("systempilot.permissions.v1", JSON.stringify(imported)).catch(() => {}); const current = applyPermissionPreferences(readSnapshot(imported), imported); snapshot.set(current); if (!imported.process_inventory) selectedPid.set(null); if (!imported.directory_analysis) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (!imported.local_history) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } else { history.set([toResourceSample(current)]); historyStatus.set("Local history permission granted"); } if (!imported.automatic_monitoring) setAutoRefresh(0); if (!imported.automation_rules) setAutomation(false); if (!imported.clipboard_export) exportStatus.set("Clipboard access permission revoked by imported settings."); }
+      if (parsed.permissions && typeof parsed.permissions === "object") { const imported = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed.permissions[definition.id] === "boolean") imported[definition.id] = parsed.permissions[definition.id] as boolean; permissions.set(imported); Storage.setItem("systempilot.permissions.v1", JSON.stringify(imported)).catch(() => {}); const current = applyPermissionPreferences(readSnapshot(imported), imported); snapshot.set(current); if (!imported.process_inventory) selectedPid.set(null); if (!imported.directory_analysis) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); androidFolderStack.set([]); androidFolderStatus.set("Directory analysis permission is disabled; Android folder listing cleared."); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (!imported.local_history) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } else { history.set([toResourceSample(current)]); historyStatus.set("Local history permission granted"); } if (!imported.automatic_monitoring) setAutoRefresh(0); if (!imported.automation_rules) setAutomation(false); if (!imported.clipboard_export) exportStatus.set("Clipboard access permission revoked by imported settings."); }
       setAutoRefresh(Number(parsed.auto_refresh_seconds));
       if (typeof parsed.automation_enabled === "boolean") setAutomation(parsed.automation_enabled);
       exportStatus.set("Settings imported and saved on this device"); recordAudit("Settings imported from clipboard");
@@ -781,14 +829,18 @@ function App() {
                   <View class="rounded-xl border border-border p-3" style={{ gap: 8 }}>
                     <Text class="text-sm font-semibold text-foreground">Android folder access · SAF</Text>
                     <Text class="text-xs text-muted-foreground">Choose a folder through Android's system picker. SystemPilot requests read-only access and stores the persistable grant locally.</Text>
-                    <BaseButton onPress={chooseAndroidFolder} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Choose Android folder</Text></BaseButton>
+                    <View class="flex-row flex-wrap gap-2">
+                      <BaseButton onPress={chooseAndroidFolder} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Choose Android folder</Text></BaseButton>
+                      {androidFolderUri() ? <BaseButton onPress={() => loadAndroidFolder(androidFolderStack()[androidFolderStack().length - 1] ?? "", androidFolderStack())} disabled={androidFolderLoading()} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Refresh folder</Text></BaseButton> : null}
+                      {androidFolderUri() ? <BaseButton onPress={revokeAndroidFolder} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Revoke access</Text></BaseButton> : null}
+                    </View>
                     <Text class="text-xs text-muted-foreground">{androidFolderStatus()}</Text>
-                    {androidFolderUri() ? <Text class="text-xs text-muted-foreground">{androidFolderUri()}</Text> : null}
+                    {androidFolderLoading() ? <Text class="text-xs text-muted-foreground">Loading…</Text> : null}
                   </View>
                 ) : null}
                 <View class="flex-row flex-wrap gap-2">
                   <BaseButton onPress={() => openDirectory()} class="rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Open directory</Text></BaseButton>
-                  {fileListing()?.parent_path ? <BaseButton onPress={() => openDirectory(fileListing()!.parent_path!)} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Up one level</Text></BaseButton> : null}
+                  {snapshot().platform === "android" && androidFolderStack().length > 0 ? <BaseButton onPress={goUpAndroidDirectory} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Up one level</Text></BaseButton> : fileListing()?.parent_path ? <BaseButton onPress={() => openDirectory(fileListing()!.parent_path!)} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Up one level</Text></BaseButton> : null}
                   <BaseButton onPress={() => { fileListing.set(null); fileExplorerStatus.set("Listing cleared."); }} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Clear</Text></BaseButton>
                 </View>
                 <Text class="text-xs text-muted-foreground">{fileExplorerStatus()}</Text>
@@ -808,7 +860,7 @@ function App() {
                           <Text class="text-sm font-semibold text-foreground">{entry().kind === "directory" ? "▰ " : entry().kind === "file" ? "▤ " : "◇ "}{entry().name}</Text>
                           <Text class="text-xs text-muted-foreground">{entry().kind === "directory" ? "Directory" : entry().kind === "file" ? "File · " + bytes(entry().size_bytes ?? 0) : "Other item"}</Text>
                         </View>
-                        {entry().kind === "directory" ? <BaseButton onPress={() => openDirectory(entry().path)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs font-semibold text-foreground">Open</Text></BaseButton> : null}
+                        {entry().kind === "directory" ? <BaseButton onPress={() => snapshot().platform === "android" ? openAndroidDirectory(entry().path) : openDirectory(entry().path)} class="rounded-lg border border-border px-3 py-2"><Text class="text-xs font-semibold text-foreground">Open</Text></BaseButton> : null}
                       </View>
                     )}</Each>
                     {fileListing()!.entries.length === 0 ? <Text class="text-sm text-muted-foreground">This directory is empty or contains no readable direct children.</Text> : visibleFileEntries().length === 0 ? <Text class="text-sm text-muted-foreground">No items match the current search and filter.</Text> : null}
