@@ -254,6 +254,37 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
         let resolver = env.call_method(
             &context, "getContentResolver", "()Landroid/content/ContentResolver;", &[]
         )?.l()?;
+
+        // A saved JSON record is not proof that Android still holds this grant.
+        let grants = env.call_method(
+            &resolver, "getPersistedUriPermissions", "()Ljava/util/List;", &[]
+        )?.l()?;
+        let grant_count = env.call_method(&grants, "size", "()I", &[])?.i()?;
+        let mut has_read_grant = false;
+        for index in 0..grant_count {
+            let grant = env.call_method(
+                &grants, "get", "(I)Ljava/lang/Object;", &[JValue::Int(index)]
+            )?.l()?;
+            if !env.call_method(&grant, "isReadPermission", "()Z", &[])?.z()? {
+                continue;
+            }
+            let granted_uri = env.call_method(
+                &grant, "getUri", "()Landroid/net/Uri;", &[]
+            )?.l()?;
+            let granted_text = env.call_method(
+                &granted_uri, "toString", "()Ljava/lang/String;", &[]
+            )?.l()?;
+            let granted_text = JString::from(granted_text);
+            let granted_value = env.get_string(&granted_text)?;
+            if String::from(granted_value) == tree_uri {
+                has_read_grant = true;
+                break;
+            }
+        }
+        if !has_read_grant {
+            return Err(nsh::jni::errors::Error::JavaException);
+        }
+
         let cursor = env.call_method(
             &resolver,
             "query",
@@ -270,52 +301,52 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
             return Err(nsh::jni::errors::Error::JavaException);
         }
 
-        let mut entries = Vec::new();
-        let mut truncated = false;
-        while env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
-            if entries.len() >= 200 {
-                truncated = true;
-                break;
-            }
-            let read_string = |env: &mut nsh::jni::JNIEnv<'_>, column: &str| -> nsh::jni::errors::Result<String> {
-                let name = env.new_string(column)?;
-                let index = env.call_method(
-                    &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&name)]
+        let listing = (|| -> nsh::jni::errors::Result<serde_json::Value> {
+            let mut entries = Vec::new();
+            let mut truncated = false;
+            while env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
+                if entries.len() >= 200 {
+                    truncated = true;
+                    break;
+                }
+                let read_string = |env: &mut nsh::jni::JNIEnv<'_>, column: &str| -> nsh::jni::errors::Result<String> {
+                    let name = env.new_string(column)?;
+                    let index = env.call_method(
+                        &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&name)]
+                    )?.i()?;
+                    if index < 0 { return Ok(String::new()); }
+                    let value = env.call_method(&cursor, "getString", "(I)Ljava/lang/String;", &[JValue::Int(index)])?.l()?;
+                    if value.is_null() { return Ok(String::new()); }
+                    let value = JString::from(value);
+                    let java_value = env.get_string(&value)?;
+                    let owned_value = String::from(java_value);
+                    Ok(owned_value)
+                };
+                let child_id = read_string(env, "document_id")?;
+                let name = read_string(env, "_display_name")?;
+                let mime = read_string(env, "mime_type")?;
+                let size_index_name = env.new_string("_size")?;
+                let size_index = env.call_method(
+                    &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&size_index_name)]
                 )?.i()?;
-                if index < 0 { return Ok(String::new()); }
-                let value = env.call_method(&cursor, "getString", "(I)Ljava/lang/String;", &[JValue::Int(index)])?.l()?;
-                if value.is_null() { return Ok(String::new()); }
-                let value = JString::from(value);
-                let java_value = env.get_string(&value)?;
-                let owned_value = String::from(java_value);
-                Ok(owned_value)
-            };
-            let child_id = read_string(env, "document_id")?;
-            let name = read_string(env, "_display_name")?;
-            let mime = read_string(env, "mime_type")?;
-            let size_index_name = env.new_string("_size")?;
-            let size_index = env.call_method(
-                &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&size_index_name)]
-            )?.i()?;
-            let size = if size_index >= 0 {
-                env.call_method(&cursor, "getLong", "(I)J", &[JValue::Int(size_index)])?.j()?
-            } else { -1 };
-            let directory = mime == "vnd.android.document/directory";
-            entries.push(serde_json::json!({
-                "name": name,
-                "path": child_id,
-                "kind": if directory { "directory" } else { "file" },
-                "size_bytes": if directory || size < 0 { serde_json::Value::Null } else { serde_json::json!(size as u64) }
-            }));
-        }
-        env.call_method(&cursor, "close", "()V", &[])?;
-        Ok(serde_json::json!({
-            "supported": true,
-            "path": current_id,
-            "parent_path": null,
-            "entries": entries,
-            "truncated": truncated
-        }))
+                let size = if size_index >= 0 {
+                    env.call_method(&cursor, "getLong", "(I)J", &[JValue::Int(size_index)])?.j()?
+                } else { -1 };
+                let directory = mime == "vnd.android.document/directory";
+                entries.push(serde_json::json!({
+                    "name": name,
+                    "path": child_id,
+                    "kind": if directory { "directory" } else { "file" },
+                    "size_bytes": if directory || size < 0 { serde_json::Value::Null } else { serde_json::json!(size as u64) }
+                }));
+            }
+    
+        })();
+        // Always close the provider cursor, including when a column read fails.
+        let close_result = env.call_method(&cursor, "close", "()V", &[]);
+        let listing = listing?;
+        close_result?;
+        Ok(listing)
     }).map_err(|error| format!("Android document provider could not list this folder. The saved grant may have been revoked: {error}"))?;
     Ok(result)
 }
