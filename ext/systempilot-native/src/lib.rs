@@ -87,7 +87,7 @@ async fn pick_android_folder() -> Result<String, String> {
     let data_dir = nsh_core::data_dir()
         .ok_or_else(|| "SystemPilot app storage is unavailable on this thread.".to_owned())?;
 
-    let started = with_env(|env| {
+    let started = with_env(|env| -> nsh::nsh::jni::errors::Result<std::pin::Pin<Box<dyn std::future::Future<Output = Result<activity::ActivityResult, activity::ActivityError>> + Send + 'static>>> {
         let action = env.new_string("android.intent.action.OPEN_DOCUMENT_TREE")?;
         let intent = env.new_object(
             "android/content/Intent",
@@ -101,7 +101,8 @@ async fn pick_android_folder() -> Result<String, String> {
             "(I)Landroid/content/Intent;",
             &[JValue::Int(1 | 64)],
         )?;
-        Ok(activity::start_for_result(env, &intent))
+        let future = activity::start_for_result(env, &intent);
+        Ok(Box::pin(future))
     })
     .map_err(|error| format!("Could not launch Android folder picker: {error}"))?;
 
@@ -149,7 +150,9 @@ async fn pick_android_folder() -> Result<String, String> {
 
         let value = env.call_method(&uri, "toString", "()Ljava/lang/String;", &[])?.l()?;
         let value = JString::from(value);
-        Ok(Some(String::from(env.get_string(&value)?)))
+        let java_value = env.get_string(&value)?;
+        let owned_value = String::from(java_value);
+        Ok(Some(owned_value))
     })
     .map_err(|error| format!("Could not persist Android folder access: {error}"))?
     .ok_or_else(|| "The selected provider did not return a persistable read grant.".to_owned())?;
@@ -199,10 +202,10 @@ fn read_android_tree_uri() -> Result<String, String> {
 
 #[cfg(target_os = "android")]
 fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, String> {
-    use nsh::{jni::objects::{JObject, JObjectArray, JString, JValue}, with_env};
+    use nsh::{jni::objects::{JObject, JString, JValue}, with_env};
 
     let tree_uri = read_android_tree_uri()?;
-    let result = with_env(|env| -> jni::errors::Result<serde_json::Value> {
+    let result = with_env(|env| -> nsh::jni::errors::Result<serde_json::Value> {
         let uri_class = env.find_class("android/net/Uri")?;
         let tree_string = env.new_string(&tree_uri)?;
         let tree_uri_obj = env.call_static_method(
@@ -216,10 +219,11 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
             &[JValue::Object(&tree_uri_obj)],
         )?.l()?;
         let root_id = JString::from(root_id);
-        let root_id = String::from(env.get_string(&root_id)?);
+        let root_id_value = env.get_string(&root_id)?;
+        let root_id = String::from(root_id_value);
         let current_id = if document_id.is_empty() { root_id } else { document_id.to_owned() };
         if current_id.len() > 4096 || current_id.contains('\0') {
-            return Err(jni::errors::Error::JavaException);
+            return Err(nsh::jni::errors::Error::JavaException);
         }
 
         let current = env.new_string(&current_id)?;
@@ -253,7 +257,7 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
             ],
         )?.l()?;
         if cursor.is_null() {
-            return Err(jni::errors::Error::JavaException);
+            return Err(nsh::jni::errors::Error::JavaException);
         }
 
         let mut entries = Vec::new();
@@ -263,7 +267,7 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
                 truncated = true;
                 break;
             }
-            let read_string = |env: &mut jni::JNIEnv<'_>, column: &str| -> jni::errors::Result<String> {
+            let read_string = |env: &mut nsh::jni::JNIEnv<'_>, column: &str| -> nsh::jni::errors::Result<String> {
                 let name = env.new_string(column)?;
                 let index = env.call_method(
                     &cursor, "getColumnIndex", "(Ljava/lang/String;)I", &[JValue::Object(&name)]
@@ -272,7 +276,9 @@ fn read_android_folder_entries(document_id: &str) -> Result<serde_json::Value, S
                 let value = env.call_method(&cursor, "getString", "(I)Ljava/lang/String;", &[JValue::Int(index)])?.l()?;
                 if value.is_null() { return Ok(String::new()); }
                 let value = JString::from(value);
-                Ok(String::from(env.get_string(&value)?))
+                let java_value = env.get_string(&value)?;
+                let owned_value = String::from(java_value);
+                Ok(owned_value)
             };
             let child_id = read_string(env, "document_id")?;
             let name = read_string(env, "_display_name")?;
@@ -310,7 +316,7 @@ fn revoke_android_folder_grant() -> Result<(), String> {
     let path = android_grant_file()?;
     if path.exists() {
         if let Ok(uri_string) = read_android_tree_uri() {
-            let _ = with_env(|env| -> jni::errors::Result<()> {
+            let _ = with_env(|env| -> nsh::jni::errors::Result<()> {
                 let uri_class = env.find_class("android/net/Uri")?;
                 let value = env.new_string(&uri_string)?;
                 let uri = env.call_static_method(
