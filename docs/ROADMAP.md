@@ -57,7 +57,9 @@
 - [x] Destructive capabilities are not grantable
 - [x] Permission Center explains app consent versus OS authorization
 - [x] Platform limitation guidance for Android, iOS, Windows, macOS, Linux, Web, GPUI and TUI
-- [ ] Implement actual Android runtime permission and Storage Access Framework adapters (requires NSH Android Activity bridge)
+- [ ] Implement Android runtime permission prompts for app capabilities through NSH permission APIs
+- [x] Add Android Storage Access Framework folder picker using NSH Activity result bridge; request and persist read-only URI grants in app-private storage
+- [ ] Enumerate SAF document-tree children, support nested navigation, detect revoked grants and add explicit grant revocation
 - [ ] Implement iOS privacy usage descriptions and supported entitlement/status reporting (requires Xcode target configuration)
 - [ ] Implement macOS TCC status/request integration through app-specific public APIs (requires signed app target and entitlement configuration)
 - [x] Read-only Windows token-integrity reporting; per-key registry access remains unchecked
@@ -105,7 +107,7 @@
 
 ## Platform integration readiness (honest support boundary)
 
-- Android runtime permission prompts and Storage Access Framework URI persistence require an Android Activity bridge. The current repository contains no Android Activity source or NSH lifecycle bridge, so these are not marked implemented.
+- Android runtime permission prompts still require integration through NSH permission APIs. The Android Storage Access Framework folder picker now uses NSH’s Activity-result bridge and persists read-only URI grants; document-tree enumeration, revocation UI and device validation remain pending.
 - iOS privacy authorization, security-scoped document access and Core ML device enumeration require a native Swift/Xcode target and NSH bridge. The Rust iOS cross-check is not an iOS application build and does not provide those APIs.
 - macOS TCC authorization must use each framework's public authorization APIs in a signed app target. Generic TCC database inspection is prohibited.
 - Windows resource access is path/key/service-specific. Token integrity alone is not proof of access; diagnostics must probe only user-selected resources and must never elevate.
