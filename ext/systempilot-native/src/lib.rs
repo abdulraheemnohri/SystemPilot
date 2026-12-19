@@ -186,18 +186,28 @@ fn android_grant_file() -> Result<std::path::PathBuf, String> {
     Ok(dir.join("android-storage-tree.json"))
 }
 
+fn parse_android_tree_record(bytes: &[u8]) -> Result<String, String> {
+    let value: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|_| "Saved Android folder grant is invalid JSON. Choose the folder again.".to_owned())?;
+    if value.get("schema").and_then(|v| v.as_str()) != Some("systempilot.android-saf.v1") {
+        return Err("Saved Android folder grant has an unsupported schema.".to_owned());
+    }
+    if value.get("access").and_then(|v| v.as_str()) != Some("read_only") {
+        return Err("Saved Android folder grant is not read-only.".to_owned());
+    }
+    let uri = value.get("uri").and_then(|v| v.as_str())
+        .ok_or_else(|| "Saved Android folder grant has no URI.".to_owned())?;
+    if !uri.starts_with("content://") || uri.trim() != uri || uri.len() > 8192 {
+        return Err("Saved Android folder URI is invalid. Choose the folder again.".to_owned());
+    }
+    Ok(uri.to_owned())
+}
+
 #[cfg(target_os = "android")]
 fn read_android_tree_uri() -> Result<String, String> {
     let path = android_grant_file()?;
     let bytes = std::fs::read(&path).map_err(|_| "No saved Android folder grant. Choose a folder first.".to_owned())?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes)
-        .map_err(|_| "Saved Android folder grant is invalid. Choose the folder again.".to_owned())?;
-    if value.get("schema").and_then(|v| v.as_str()) != Some("systempilot.android-saf.v1")
-        || value.get("access").and_then(|v| v.as_str()) != Some("read_only") {
-        return Err("Saved Android folder grant has an unsupported schema.".to_owned());
-    }
-    value.get("uri").and_then(|v| v.as_str()).map(str::to_owned)
-        .ok_or_else(|| "Saved Android folder grant has no URI.".to_owned())
+    parse_android_tree_record(&bytes)
 }
 
 #[cfg(target_os = "android")]
@@ -338,6 +348,54 @@ fn revoke_android_folder_grant() -> Result<(), String> {
         std::fs::remove_file(&path).map_err(|error| format!("Could not remove saved folder grant: {error}"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod android_saf_record_tests {
+    use super::*;
+
+    fn record(uri: &str) -> Vec<u8> {
+        serde_json::json!({
+            "schema": "systempilot.android-saf.v1",
+            "uri": uri,
+            "access": "read_only",
+            "persisted_at": 1
+        }).to_string().into_bytes()
+    }
+
+    fn record_with_access(access: &str) -> Vec<u8> {
+        serde_json::json!({
+            "schema": "systempilot.android-saf.v1",
+            "uri": "content://provider/tree/1",
+            "access": access
+        }).to_string().into_bytes()
+    }
+
+    #[test]
+    fn accepts_valid_persisted_read_only_content_uris() {
+        let uri = "content://com.android.externalstorage.documents/tree/primary%3ADocuments";
+        assert_eq!(parse_android_tree_record(&record(uri)).unwrap(), uri);
+    }
+
+    #[test]
+    fn rejects_malformed_missing_and_unsupported_records() {
+        assert!(parse_android_tree_record(b"not-json").is_err());
+        assert!(parse_android_tree_record(b"{}").is_err());
+        assert!(parse_android_tree_record(br#"{"schema":"systempilot.android-saf.v2","uri":"content://provider/tree/1","access":"read_only"}"#).is_err());
+    }
+
+    #[test]
+    fn rejects_non_read_only_or_missing_access() {
+        assert!(parse_android_tree_record(&record_with_access("read_write")).is_err());
+        assert!(parse_android_tree_record(&record_with_access("")).is_err());
+    }
+
+    #[test]
+    fn rejects_empty_non_content_and_untrimmed_uris() {
+        for uri in ["", "file:///storage/emulated/0", " content://provider/tree/1", "content://provider/tree/1 "] {
+            assert!(parse_android_tree_record(&record(uri)).is_err(), "accepted URI: {uri}");
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
