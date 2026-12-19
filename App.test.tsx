@@ -274,3 +274,18 @@ test("settings backup includes configurable automation thresholds", async () => 
   await app.press("role:button[Export settings]");
   expect(app.texts().join("\\n")).toContain("Settings JSON copied to clipboard");
 });
+
+
+test("hardware view distinguishes physical RAM, virtual backing, swap and GPU memory", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[Hardware]");
+  const text = app.texts().join("\\n");
+  expect(text).toContain("Memory inventory");
+  expect(text).toContain("Physical RAM");
+  expect(text).toContain("Swap / pagefile");
+  expect(text).toContain("Virtual-memory backing");
+  expect(text).toContain("GPU devices");
+  expect(text).toContain("VRAM capacity");
+  expect(text).toContain("Shared GPU memory");
+  expect(text).toContain("not exposed");
+});
