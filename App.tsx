@@ -474,12 +474,38 @@ function App() {
     try {
       const raw = await Clipboard.readText();
       const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; permissions?: Record<string, unknown> };
-      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30].includes(Number(parsed.auto_refresh_seconds)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
+      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30, 60].includes(Number(parsed.auto_refresh_seconds)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean")) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
       if (parsed.permissions && typeof parsed.permissions === "object") { const imported = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed.permissions[definition.id] === "boolean") imported[definition.id] = parsed.permissions[definition.id] as boolean; permissions.set(imported); Storage.setItem("systempilot.permissions.v1", JSON.stringify(imported)).catch(() => {}); const current = applyPermissionPreferences(readSnapshot(imported), imported); snapshot.set(current); if (!imported.process_inventory) selectedPid.set(null); if (!imported.directory_analysis) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); androidFolderStack.set([]); androidFolderStatus.set("Directory analysis permission is disabled; Android folder listing cleared."); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (!imported.local_history) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } else { history.set([toResourceSample(current)]); historyStatus.set("Local history permission granted"); } if (!imported.automatic_monitoring) setAutoRefresh(0); if (!imported.automation_rules) setAutomation(false); if (!imported.clipboard_export) exportStatus.set("Clipboard access permission revoked by imported settings."); }
       setAutoRefresh(Number(parsed.auto_refresh_seconds));
       if (typeof parsed.automation_enabled === "boolean") setAutomation(parsed.automation_enabled);
       exportStatus.set("Settings imported and saved on this device"); recordAudit("Settings imported from clipboard");
     } catch { exportStatus.set("Could not read valid settings from clipboard"); }
+  };
+  const exportDiagnostics = async () => {
+    if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
+    try {
+      const bundle = {
+        schema: "systempilot.diagnostics.v1",
+        exported_at: new Date().toISOString(),
+        app: { name: "SystemPilot", mode: "local-first-read-only" },
+        platform: snapshot().platform,
+        capabilities: snapshot().capabilities,
+        permission_diagnostics: snapshot().permission_diagnostics,
+        app_permissions: permissions(),
+        accelerator_inventory: snapshot().accelerator_devices.map((device) => ({
+          kind: device.kind, name: device.name, vendor: device.vendor,
+          driver: device.driver, interface: device.interface,
+          runtime_status: device.runtime_status,
+          utilization_status: device.utilization_status,
+          detection_basis: device.detection_basis
+        })),
+        monitoring: { interval_seconds: autoRefreshSeconds(), lifecycle: lifecycle() },
+        safety: { process_termination: false, service_mutation: false, startup_mutation: false, firewall_mutation: false, automatic_elevation: false, telemetry_upload: false, plugin_execution: false }
+      };
+      await Clipboard.writeText(JSON.stringify(bundle, null, 2));
+      exportStatus.set("Privacy-filtered diagnostics copied to clipboard");
+      recordAudit("Privacy-filtered diagnostics exported to clipboard");
+    } catch { exportStatus.set("Clipboard access denied or unavailable"); }
   };
   const clearHistory = () => {
     const empty: ResourceSample[] = [];
@@ -493,7 +519,7 @@ function App() {
   };
   const autoRefreshSeconds = signal(0);
   const setAutoRefresh = (seconds: number) => {
-    const safeSeconds = [0, 5, 15, 30].includes(seconds) ? seconds : 0;
+    const safeSeconds = [0, 5, 15, 30, 60].includes(seconds) ? seconds : 0;
     const allowed = safeSeconds === 0 || permissions().automatic_monitoring;
     autoRefreshSeconds.set(allowed ? safeSeconds : 0);
     Storage.setItem("systempilot.auto-refresh-seconds.v1", String(allowed ? safeSeconds : 0)).catch(() => {});
@@ -509,8 +535,8 @@ function App() {
   Storage.getItem("systempilot.auto-refresh-seconds.v1").then(async (stored) => {
     await permissionsReady;
     const saved = Number(stored);
-    if ([5, 15, 30].includes(saved) && permissions().automatic_monitoring) setAutoRefresh(saved);
-    else if ([5, 15, 30].includes(saved)) Storage.setItem("systempilot.auto-refresh-seconds.v1", "0").catch(() => {});
+    if ([5, 15, 30, 60].includes(saved) && permissions().automatic_monitoring) setAutoRefresh(saved);
+    else if ([5, 15, 30, 60].includes(saved)) Storage.setItem("systempilot.auto-refresh-seconds.v1", "0").catch(() => {});
   }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Files", "Network", "History", "Services", "Automation", "Security", "Settings"];
   const pageLabel = (name: string) => name;
@@ -951,7 +977,7 @@ function App() {
                 <BaseButton onPress={refresh} class="self-start rounded-xl bg-primary px-4 py-2">
                   <Text class="font-semibold text-primary-foreground">Refresh now</Text>
                 </BaseButton>
-                <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Settings backup</Text><View class="flex-row flex-wrap gap-2"><BaseButton onPress={exportSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Export settings</Text></BaseButton><BaseButton onPress={importSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Import from clipboard</Text></BaseButton></View><Text class="text-xs text-muted-foreground">{exportStatus()}</Text></View>
+                <View style={{ gap: 8 }}><Text class="font-semibold text-foreground">Settings backup</Text><View class="flex-row flex-wrap gap-2"><BaseButton onPress={exportSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Export settings</Text></BaseButton><BaseButton onPress={importSettings} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Import from clipboard</Text></BaseButton><BaseButton onPress={exportDiagnostics} class="rounded-xl border border-border px-3 py-2"><Text class="text-xs text-foreground">Export diagnostics</Text></BaseButton></View><Text class="text-xs text-muted-foreground">{exportStatus()}</Text></View>
                 <View style={{ gap: 10 }}>
                   <Text class="font-semibold text-foreground">Permission Center</Text>
                   <Text class="text-xs text-muted-foreground">{PERMISSION_DEFINITIONS.filter((item) => permissions()[item.id]).length} of {PERMISSION_DEFINITIONS.length} permissions granted · all optional permissions default to denied.</Text>
