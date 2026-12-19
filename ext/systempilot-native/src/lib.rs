@@ -560,6 +560,10 @@ fn snapshot_json(grants: &PermissionSet) -> String {
     let swap_devices = if grants.system_metrics { linux_swap_devices() } else { Vec::new() };
     #[cfg(not(target_os = "linux"))]
     let swap_devices: Vec<serde_json::Value> = Vec::new();
+    #[cfg(target_os = "linux")]
+    let memory_pressure = if grants.system_metrics { linux_memory_pressure() } else { (None, None, None, None) };
+    #[cfg(not(target_os = "linux"))]
+    let memory_pressure: (Option<f64>, Option<f64>, Option<f64>, Option<u64>) = (None, None, None, None);
     let cpu_cores: Vec<_> = if grants.cpu_core_inventory { system.cpus().iter().enumerate().map(|(i,c)| json!({"index":i,"name":c.name(),"usage_percent":c.cpu_usage().clamp(0.0,100.0),"frequency_mhz":c.frequency()})).collect() } else { Vec::new() };
 
     let disks = collect_if_granted(grants.disk_inventory, Disks::new_with_refreshed_list);
@@ -614,6 +618,7 @@ fn snapshot_json(grants: &PermissionSet) -> String {
       "virtual_memory_backing_total_bytes":virtual_memory_backing_total_bytes,"virtual_memory_backing_used_bytes":virtual_memory_backing_used_bytes,
       "memory_cached_bytes":memory_cached_bytes,"memory_buffers_bytes":memory_buffers_bytes,
       "memory_committed_bytes":memory_committed_bytes,"memory_commit_limit_bytes":memory_commit_limit_bytes,"swap_devices":swap_devices,
+      "memory_pressure_avg10_percent":memory_pressure.0,"memory_pressure_avg60_percent":memory_pressure.1,"memory_pressure_avg300_percent":memory_pressure.2,"memory_pressure_total_us":memory_pressure.3,
       "storage_total_bytes":storage_total_bytes,"storage_used_bytes":storage_used_bytes,
       "cpu_cores":cpu_cores,"disks":disk_details,"network_interfaces":network_interfaces,
       "temperature_sensors":sensors,"batteries":batteries,"gpu_devices":gpu_devices,"accelerator_devices":accelerator_devices,"accelerator_inventory_status":accelerator_inventory_status,
@@ -1051,6 +1056,32 @@ fn parse_linux_memory_breakdown(raw: &str) -> (Option<u64>, Option<u64>, Option<
     }
     let to_bytes = |value: Option<u64>| value.map(|v| v.saturating_mul(1024));
     (to_bytes(cached_kib), to_bytes(buffers_kib), to_bytes(committed_kib), to_bytes(commit_limit_kib))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_memory_pressure() -> (Option<f64>, Option<f64>, Option<f64>, Option<u64>) {
+    let Ok(raw) = std::fs::read_to_string("/proc/pressure/memory") else { return (None, None, None, None); };
+    parse_linux_memory_pressure(&raw)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_linux_memory_pressure(raw: &str) -> (Option<f64>, Option<f64>, Option<f64>, Option<u64>) {
+    let Some(line) = raw.lines().find(|line| line.starts_with("some ")) else { return (None, None, None, None); };
+    let mut avg10 = None;
+    let mut avg60 = None;
+    let mut avg300 = None;
+    let mut total = None;
+    for field in line.split_whitespace().skip(1) {
+        let Some((key, value)) = field.split_once('=') else { continue; };
+        match key {
+            "avg10" => avg10 = value.parse::<f64>().ok().filter(|v| v.is_finite() && (0.0..=100.0).contains(v)),
+            "avg60" => avg60 = value.parse::<f64>().ok().filter(|v| v.is_finite() && (0.0..=100.0).contains(v)),
+            "avg300" => avg300 = value.parse::<f64>().ok().filter(|v| v.is_finite() && (0.0..=100.0).contains(v)),
+            "total" => total = value.parse::<u64>().ok(),
+            _ => {}
+        }
+    }
+    (avg10, avg60, avg300, total)
 }
 
 #[cfg(target_os = "linux")]
@@ -1762,6 +1793,18 @@ mod memory_telemetry_tests {
     #[test]
     fn missing_linux_memory_fields_remain_unavailable() {
         assert_eq!(parse_linux_memory_breakdown("MemTotal: 1024 kB\n"), (None, None, None, None));
+    }
+
+    #[test]
+    fn parses_linux_memory_pressure_stall_metrics() {
+        let raw = "some avg10=1.25 avg60=0.50 avg300=0.10 total=987654\\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=123\\n";
+        assert_eq!(parse_linux_memory_pressure(raw), (Some(1.25), Some(0.50), Some(0.10), Some(987654)));
+    }
+
+    #[test]
+    fn rejects_invalid_or_missing_linux_memory_pressure_values() {
+        assert_eq!(parse_linux_memory_pressure("some avg10=NaN avg60=120.0 avg300=-1 total=nope\\n"), (None, None, None, None));
+        assert_eq!(parse_linux_memory_pressure("full avg10=0.1 avg60=0.1 avg300=0.1 total=1\\n"), (None, None, None, None));
     }
 
     #[test]
