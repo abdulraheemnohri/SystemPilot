@@ -238,6 +238,10 @@ function percent(used: number, total: number): number {
   return total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
 }
 
+function optionalPercent(value: number | null): string {
+  return value == null || !Number.isFinite(value) ? "Not exposed" : value.toFixed(2) + "%";
+}
+
 type ResourceHealth = { level: "limited" | "normal" | "warning" | "critical"; findings: string[]; measured: string[] };
 
 function analyzeResourceHealth(value: Snapshot, grants: PermissionMap): ResourceHealth {
@@ -847,7 +851,7 @@ function App() {
                   <Text class="text-xs text-muted-foreground">OS cache: {snapshot().memory_cached_bytes == null ? "Not exposed" : bytes(snapshot().memory_cached_bytes ?? 0)} · Buffers: {snapshot().memory_buffers_bytes == null ? "Not exposed" : bytes(snapshot().memory_buffers_bytes ?? 0)}</Text>
                   <Text class="text-xs text-muted-foreground">Linux commit accounting: {snapshot().memory_committed_bytes == null ? "Not exposed" : bytes(snapshot().memory_committed_bytes ?? 0) + " committed"} · Limit: {snapshot().memory_commit_limit_bytes == null ? "Not exposed" : bytes(snapshot().memory_commit_limit_bytes ?? 0)}</Text>
                   <Text class="text-sm font-semibold text-foreground">Memory pressure (Linux PSI)</Text>
-                  <Text class="text-xs text-muted-foreground">Stall time avg10: {snapshot().memory_pressure_avg10_percent == null ? "Not exposed" : snapshot().memory_pressure_avg10_percent.toFixed(2) + "%"} · avg60: {snapshot().memory_pressure_avg60_percent == null ? "Not exposed" : snapshot().memory_pressure_avg60_percent.toFixed(2) + "%"} · avg300: {snapshot().memory_pressure_avg300_percent == null ? "Not exposed" : snapshot().memory_pressure_avg300_percent.toFixed(2) + "%"}</Text>
+                  <Text class="text-xs text-muted-foreground">Stall time avg10: {optionalPercent(snapshot().memory_pressure_avg10_percent)} · avg60: {optionalPercent(snapshot().memory_pressure_avg60_percent)} · avg300: {optionalPercent(snapshot().memory_pressure_avg300_percent)}</Text>
                   <Text class="text-xs text-muted-foreground">Cumulative memory stall time: {snapshot().memory_pressure_total_us == null ? "Not exposed" : ((snapshot().memory_pressure_total_us ?? 0) / 1000000).toFixed(2) + " seconds"}</Text>
                   <Text class="text-xs text-muted-foreground">PSI measures time tasks are stalled waiting for memory resources; it is a pressure signal, not RAM usage or a prediction. Other operating systems may not expose this interface.</Text>
                   <Text class="text-xs text-muted-foreground">Virtual-memory backing is a capacity summary, not process virtual address-space usage or a promise that all backing is immediately allocatable.</Text>
