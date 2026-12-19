@@ -20,6 +20,11 @@ impl SystemInfo {
         plugin_policy::evaluate_plugin_manifest(&manifest_json, &trusted_keys_json, &revoked_keys_json).to_string()
     }
 
+    /// Compute a SHA-256 fingerprint for a supplied Ed25519 public key.
+    pub fn plugin_key_fingerprint(public_key_hex: String) -> String {
+        plugin_policy::plugin_key_fingerprint(&public_key_hex)
+    }
+
     /// Collect a snapshot using explicit user grants. Missing or invalid grants deny access.
     pub fn snapshot_with_permissions(permissions_json: String) -> String {
         snapshot_json(&PermissionSet::from_json(&permissions_json))
