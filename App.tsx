@@ -36,6 +36,9 @@ type ResourceSample = {
   storage_percent: number;
 };
 
+const HISTORY_RETENTION_OPTIONS = [30, 60, 120, 500] as const;
+type HistoryRetention = typeof HISTORY_RETENTION_OPTIONS[number];
+
 type Snapshot = {
   platform: string;
   hostname: string;
@@ -323,6 +326,7 @@ function App() {
   const initialSnapshot = applyPermissionPreferences(readSnapshot(permissions()), permissions());
   const snapshot = signal(initialSnapshot);
   const history = signal(permissions().local_history ? [toResourceSample(initialSnapshot)] : []);
+  const historyRetention = signal<HistoryRetention>(30);
   const historyReady = signal(false);
   const historyStatus = signal("Loading saved history…");
   const exportStatus = signal("");
@@ -358,6 +362,8 @@ function App() {
   const permissionsReady = Storage.getItem("systempilot.permissions.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const next = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed[definition.id] === "boolean") next[definition.id] = parsed[definition.id] as boolean; permissions.set(next); const current = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(current); if (next.local_history) history.set([toResourceSample(current)]); else history.set([]); } catch { permissions.set({ ...DEFAULT_PERMISSIONS }); } }).catch(() => { permissions.set({ ...DEFAULT_PERMISSIONS }); });
   Storage.getItem("systempilot.resource-history.v1").then(async (stored) => {
     await permissionsReady;
+    const savedRetention = Number(await Storage.getItem("systempilot.history-retention.v1").catch(() => null));
+    if (HISTORY_RETENTION_OPTIONS.includes(savedRetention as HistoryRetention)) historyRetention.set(savedRetention as HistoryRetention);
     try {
       const parsed = stored ? JSON.parse(stored) as ResourceSample[] : [];
       const safe = Array.isArray(parsed) ? parsed.filter((sample) =>
@@ -365,7 +371,7 @@ function App() {
         Number.isFinite(sample.cpu_percent) &&
         Number.isFinite(sample.memory_percent) &&
         Number.isFinite(sample.storage_percent)
-      ).slice(-30) : [];
+      ).slice(-historyRetention()) : [];
       const permitted = permissions().local_history;
       history.set(permitted ? (safe.length ? safe : [toResourceSample(snapshot())]) : []);
       historyStatus.set(!permitted ? "Local history permission is disabled" : safe.length ? "History restored from this device" : "No saved samples yet");
@@ -383,6 +389,18 @@ function App() {
   Storage.getItem("systempilot.automation.thresholds.v1").then((stored) => { try { const parsed = stored ? JSON.parse(stored) as Record<string, unknown> : {}; const safe = { cpu: 80, memory: 85, storage: 90 }; for (const key of ["cpu", "memory", "storage"] as const) { const value = parsed[key]; if (typeof value === "number" && Number.isInteger(value) && value >= 50 && value <= 99) safe[key] = value; } automationThresholds.set(safe); } catch { automationThresholds.set({ cpu: 80, memory: 85, storage: 90 }); } }).catch(() => {});
   Storage.getItem("systempilot.automation.enabled.v1").then(async (stored) => { await permissionsReady; const allowed = stored === "true" && permissions().automation_rules; automationEnabled.set(allowed); if (stored === "true" && !allowed) { automationStatus.set("Saved automation preference ignored because Local automation rules permission is denied."); Storage.setItem("systempilot.automation.enabled.v1", "false").catch(() => {}); } }).catch(() => {});
   const recordAudit = (message: string) => { const next = [(new Date()).toLocaleString() + " · " + message, ...auditLog()].slice(0, 100); auditLog.set(next); Storage.setItem("systempilot.audit.v1", JSON.stringify(next)).catch(() => {}); };
+  const setHistoryRetention = (limit: number) => {
+    if (!HISTORY_RETENTION_OPTIONS.includes(limit as HistoryRetention)) return;
+    const safeLimit = limit as HistoryRetention;
+    historyRetention.set(safeLimit);
+    const trimmed = history().slice(-safeLimit);
+    history.set(trimmed);
+    Storage.setItem("systempilot.history-retention.v1", String(safeLimit)).catch(() => {});
+    if (permissions().local_history) {
+      Storage.setItem("systempilot.resource-history.v1", JSON.stringify(trimmed)).then(() => historyStatus.set("Retention updated · saved on this device")).catch(() => historyStatus.set("Retention updated for this session; device storage could not be updated"));
+    }
+    recordAudit("Resource history retention set to " + safeLimit + " samples");
+  };
   const selectedPid = signal<number | null>(null);
   const processQuery = signal("");
   const processSort = signal("cpu");
@@ -504,7 +522,7 @@ function App() {
     snapshot.set(next);
     if (historyReady()) {
       if (!permissions().local_history) return;
-      const updated = [...history(), toResourceSample(next)].slice(-30);
+      const updated = [...history(), toResourceSample(next)].slice(-historyRetention());
       history.set(updated);
       Storage.setItem("systempilot.resource-history.v1", JSON.stringify(updated)).then(() => {
         historyStatus.set("Saved on this device");
@@ -521,19 +539,20 @@ function App() {
   };
   const exportSettings = async () => {
     if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
-    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), automation_enabled: automationEnabled(), automation_thresholds: automationThresholds(), permissions: permissions() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
+    try { await Clipboard.writeText(JSON.stringify({ schema: "systempilot.settings.v1", auto_refresh_seconds: autoRefreshSeconds(), history_retention_samples: historyRetention(), automation_enabled: automationEnabled(), automation_thresholds: automationThresholds(), permissions: permissions() }, null, 2)); exportStatus.set("Settings JSON copied to clipboard"); recordAudit("Settings exported to clipboard"); }
     catch { exportStatus.set("Clipboard access denied or unavailable"); }
   };
   const importSettings = async () => {
     if (!permissions().clipboard_export) { exportStatus.set("Clipboard permission is disabled in Settings"); return; }
     try {
       const raw = await Clipboard.readText();
-      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; automation_enabled?: boolean; automation_thresholds?: Record<string, unknown>; permissions?: Record<string, unknown> };
+      const parsed = JSON.parse(raw) as { schema?: string; auto_refresh_seconds?: number; history_retention_samples?: number; automation_enabled?: boolean; automation_thresholds?: Record<string, unknown>; permissions?: Record<string, unknown> };
       const importedThresholds = parsed.automation_thresholds;
       const thresholdsValid = importedThresholds === undefined || (["cpu", "memory", "storage"] as const).every((key) => typeof importedThresholds[key] === "number" && Number.isInteger(importedThresholds[key]) && (importedThresholds[key] as number) >= 50 && (importedThresholds[key] as number) <= 99);
-      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30, 60].includes(Number(parsed.auto_refresh_seconds)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean") || !thresholdsValid) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
+      if (parsed.schema !== "systempilot.settings.v1" || ![0, 5, 15, 30, 60].includes(Number(parsed.auto_refresh_seconds)) || (parsed.history_retention_samples !== undefined && !HISTORY_RETENTION_OPTIONS.includes(parsed.history_retention_samples as HistoryRetention)) || (parsed.automation_enabled !== undefined && typeof parsed.automation_enabled !== "boolean") || !thresholdsValid) { exportStatus.set("Clipboard does not contain valid SystemPilot settings"); return; }
       if (parsed.permissions && typeof parsed.permissions === "object") { const imported = { ...DEFAULT_PERMISSIONS }; for (const definition of PERMISSION_DEFINITIONS) if (typeof parsed.permissions[definition.id] === "boolean") imported[definition.id] = parsed.permissions[definition.id] as boolean; permissions.set(imported); Storage.setItem("systempilot.permissions.v1", JSON.stringify(imported)).catch(() => {}); const current = applyPermissionPreferences(readSnapshot(imported), imported); snapshot.set(current); if (!imported.process_inventory) selectedPid.set(null); if (!imported.directory_analysis) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); androidFolderStack.set([]); androidFolderStatus.set("Directory analysis permission is disabled; Android folder listing cleared."); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (!imported.local_history) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } else { history.set([toResourceSample(current)]); historyStatus.set("Local history permission granted"); } if (!imported.automatic_monitoring) setAutoRefresh(0); if (!imported.automation_rules) setAutomation(false); if (!imported.clipboard_export) exportStatus.set("Clipboard access permission revoked by imported settings."); }
       setAutoRefresh(Number(parsed.auto_refresh_seconds));
+      setHistoryRetention(parsed.history_retention_samples ?? 30);
       if (importedThresholds) {
         const next = { cpu: importedThresholds.cpu as number, memory: importedThresholds.memory as number, storage: importedThresholds.storage as number };
         automationThresholds.set(next);
@@ -857,8 +876,15 @@ function App() {
               <View class="rounded-2xl border border-border bg-card p-4" style={{ gap: 14 }}>
                 <View style={{ gap: 4 }}>
                   <Text class="font-semibold text-foreground">Resource sample history</Text>
-                  <Text class="text-xs text-muted-foreground">Up to 30 resource samples, saved locally on this device. Samples are recorded by manual refresh or your selected automatic interval.</Text>
+                  <Text class="text-xs text-muted-foreground">Up to {historyRetention()} resource samples, saved locally on this device. Samples are recorded by manual refresh or your selected automatic interval.</Text>
                   <Text class="text-xs text-muted-foreground">{historyStatus()}</Text>
+                </View>
+                <View style={{ gap: 7 }}>
+                  <Text class="text-sm font-semibold text-foreground">History retention</Text>
+                  <Text class="text-xs text-muted-foreground">Choose how many recent samples to keep. Older samples are trimmed locally when the limit changes.</Text>
+                  <View class="flex-row flex-wrap gap-2">
+                    {HISTORY_RETENTION_OPTIONS.map((limit) => <BaseButton onPress={() => setHistoryRetention(limit)} class={historyRetention() === limit ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg border border-border px-3 py-2"}><Text class={historyRetention() === limit ? "text-xs font-semibold text-primary-foreground" : "text-xs text-foreground"}>{limit} samples</Text></BaseButton>)}
+                  </View>
                 </View>
                 <View class="flex-row flex-wrap gap-2">
                   <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
@@ -867,7 +893,7 @@ function App() {
                   </View>
                   <View class="rounded-xl bg-muted p-3" style={{ minWidth: 90, gap: 3 }}>
                     <Text class="text-xs text-muted-foreground">Window</Text>
-                    <Text class="text-xl font-semibold text-foreground">30 max</Text>
+                    <Text class="text-xl font-semibold text-foreground">{historyRetention()} max</Text>
                   </View>
                 </View>
                 <View class="rounded-xl border border-border bg-muted p-3" style={{ gap: 12 }}>
