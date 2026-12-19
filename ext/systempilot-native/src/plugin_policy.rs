@@ -103,19 +103,30 @@ pub(crate) fn evaluate_plugin_manifest(
         return deny("Manifest signature verification failed.");
     }
 
+    let deny_verified = |reason: &str| serde_json::json!({
+        "accepted": false,
+        "signature_valid": true,
+        "runtime_enabled": false,
+        "reason": reason,
+        "plugin_id": plugin_id,
+        "version": version,
+        "key_id": key_id,
+        "granted_capabilities": []
+    });
+
     let Some(requested) = manifest.get("capabilities").and_then(Value::as_array) else {
-        return deny("Manifest capabilities must be an array.");
+        return deny_verified("Manifest capabilities must be an array.");
     };
     if requested.len() > 32 {
-        return deny("Manifest requests too many capabilities.");
+        return deny_verified("Manifest requests too many capabilities.");
     }
     let mut granted = Vec::new();
     for capability in requested {
         let Some(name) = capability.as_str() else {
-            return deny("Capability identifiers must be strings.");
+            return deny_verified("Capability identifiers must be strings.");
         };
         if !ALLOWED_CAPABILITIES.contains(&name) {
-            return deny("Manifest requests an unsupported or privileged capability.");
+            return deny_verified("Manifest requests an unsupported or privileged capability.");
         }
         if !granted.iter().any(|existing: &String| existing == name) {
             granted.push(name.to_owned());
@@ -186,7 +197,7 @@ mod tests {
         let (manifest, trust) = signed_manifest(r#"["process.terminate"]"#);
         let result = evaluate_plugin_manifest(&manifest, &trust, "[]");
         assert_eq!(result["accepted"], false);
-        assert_eq!(result["signature_valid"], false);
+        assert_eq!(result["signature_valid"], true);
     }
 
     #[test]
