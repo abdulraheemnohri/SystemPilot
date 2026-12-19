@@ -419,6 +419,7 @@ function App() {
   const pluginManifestInput = signal("");
   const pluginPolicyResult = signal("");
   const pluginTrustStatus = signal("Plugin trust store is loading…");
+  const pluginTrustReady = signal(false);
 
   const directoryPath = signal("");
   const directoryReport = signal<DirectoryReport | null>(null);
@@ -478,28 +479,44 @@ function App() {
   Promise.all([Storage.getItem("systempilot.plugin-trust.v1"), Storage.getItem("systempilot.plugin-revocations.v1")]).then(([trusted, revoked]) => {
     try {
       const parsedTrust = trusted ? JSON.parse(trusted) as Record<string, unknown> : {};
+      const parsedRevoked = revoked ? JSON.parse(revoked) as unknown : [];
+      if (!parsedTrust || typeof parsedTrust !== "object" || Array.isArray(parsedTrust) || !Array.isArray(parsedRevoked)) throw new Error("Invalid trust data shape.");
+      const revokedIds = [...new Set(parsedRevoked.filter((id): id is string => typeof id === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(id)))];
+      if (revokedIds.length > 256 || Object.keys(parsedTrust).length > 256) throw new Error("Trust data exceeds the 256-entry limit.");
       const safeTrust: Record<string, string> = {};
-      for (const [id, key] of Object.entries(parsedTrust)) if (/^[a-zA-Z0-9._-]{1,64}$/.test(id) && typeof key === "string" && /^[0-9a-fA-F]{64}$/.test(key)) safeTrust[id] = key.toLowerCase();
-      const parsedRevoked = revoked ? JSON.parse(revoked) as unknown[] : [];
+      for (const [id, key] of Object.entries(parsedTrust)) {
+        if (!/^[a-zA-Z0-9._-]{1,64}$/.test(id) || typeof key !== "string" || !/^[0-9a-fA-F]{64}$/.test(key) || revokedIds.includes(id)) throw new Error("Invalid or revoked trusted-key entry.");
+        safeTrust[id] = key.toLowerCase();
+      }
       trustedPluginKeys.set(safeTrust);
-      revokedPluginKeys.set(Array.isArray(parsedRevoked) ? [...new Set(parsedRevoked.filter((id): id is string => typeof id === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(id)))].slice(0, 256) : []);
-      pluginTrustStatus.set("Local trust store loaded · " + Object.keys(safeTrust).length + " trusted keys · " + revokedPluginKeys().length + " revoked keys.");
+      revokedPluginKeys.set(revokedIds);
+      pluginTrustStatus.set("Local trust store loaded · " + Object.keys(safeTrust).length + " trusted keys · " + revokedIds.length + " revoked keys.");
     } catch {
       trustedPluginKeys.set({});
       revokedPluginKeys.set([]);
-      pluginTrustStatus.set("Stored trust data was invalid. The policy evaluator will deny manifests until valid trust data is configured.");
+      pluginTrustStatus.set("Stored trust data was invalid or exceeded safety limits. All plugin manifests remain denied until trust data is repaired.");
     }
-  }).catch(() => pluginTrustStatus.set("Local trust storage unavailable; plugin manifests remain denied."));
+    pluginTrustReady.set(true);
+  }).catch(() => {
+    trustedPluginKeys.set({});
+    revokedPluginKeys.set([]);
+    pluginTrustStatus.set("Local trust storage unavailable; plugin manifests remain denied.");
+    pluginTrustReady.set(true);
+  });
   const persistPluginTrust = () => {
     Storage.setItem("systempilot.plugin-trust.v1", JSON.stringify(trustedPluginKeys())).catch(() => pluginTrustStatus.set("Could not persist trusted keys."));
     Storage.setItem("systempilot.plugin-revocations.v1", JSON.stringify(revokedPluginKeys())).catch(() => pluginTrustStatus.set("Could not persist revocation list."));
   };
   const addPluginTrustKey = () => {
+    if (!pluginTrustReady()) { pluginTrustStatus.set("Wait for the local trust store to finish loading."); return; }
     const id = pluginKeyIdInput().trim();
     const key = pluginPublicKeyInput().trim().toLowerCase();
     if (!/^[a-zA-Z0-9._-]{1,64}$/.test(id)) { pluginTrustStatus.set("Key ID must be 1–64 letters, digits, dots, underscores or hyphens."); return; }
     if (!/^[0-9a-f]{64}$/.test(key)) { pluginTrustStatus.set("Ed25519 public key must be exactly 64 hexadecimal characters (32 bytes)."); return; }
     if (revokedPluginKeys().includes(id)) { pluginTrustStatus.set("This key ID is revoked and cannot be trusted again in this profile."); return; }
+    const existingKey = trustedPluginKeys()[id];
+    if (existingKey) { pluginTrustStatus.set(existingKey === key ? "This signing key ID is already trusted." : "Key ID already exists. Replacing it is blocked; revoke it and use a new key ID."); return; }
+    if (Object.keys(trustedPluginKeys()).length >= 256) { pluginTrustStatus.set("Trust store limit reached (256 keys)."); return; }
     trustedPluginKeys.set({ ...trustedPluginKeys(), [id]: key });
     persistPluginTrust();
     pluginKeyIdInput.set("");
@@ -508,16 +525,20 @@ function App() {
     recordAudit("Plugin signing key added to local trust store: " + id);
   };
   const revokePluginTrustKey = (id: string) => {
+    if (!pluginTrustReady()) { pluginTrustStatus.set("Wait for the local trust store to finish loading."); return; }
+    if (!trustedPluginKeys()[id]) { pluginTrustStatus.set("Signing key is not currently trusted."); return; }
+    if (revokedPluginKeys().length >= 256) { pluginTrustStatus.set("Revocation list limit reached (256 IDs). No key was changed."); return; }
     const next = { ...trustedPluginKeys() };
     delete next[id];
     trustedPluginKeys.set(next);
-    revokedPluginKeys.set([...new Set([...revokedPluginKeys(), id])].slice(0, 256));
+    revokedPluginKeys.set([...revokedPluginKeys(), id]);
     persistPluginTrust();
     pluginTrustStatus.set("Signing key revoked and removed from trusted keys: " + id);
     pluginPolicyResult.set("");
     recordAudit("Plugin signing key revoked: " + id);
   };
   const evaluatePluginManifest = () => {
+    if (!pluginTrustReady()) { pluginPolicyResult.set("Wait for the local trust store to finish loading; manifests remain denied."); return; }
     if (!pluginManifestInput().trim()) { pluginPolicyResult.set("Paste a signed plugin manifest JSON object first."); return; }
     try {
       const result = JSON.parse(SystemInfo.evaluatePluginManifest(pluginManifestInput(), JSON.stringify(trustedPluginKeys()), JSON.stringify(revokedPluginKeys()))) as Record<string, unknown>;
