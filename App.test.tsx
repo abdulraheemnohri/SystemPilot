@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
 
 async function openDesktop() {
-  const app = await openDesktop();
+  const app = await open("./App.tsx");
   await app.setViewport(1280, 900);
   return app;
 }
