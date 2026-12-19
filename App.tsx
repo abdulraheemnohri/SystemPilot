@@ -289,6 +289,8 @@ function App() {
   const directoryStatus = signal("Choose a directory path and run a bounded scan.");
   const fileListing = signal<FileListing | null>(null);
   const fileExplorerStatus = signal("Enter a directory path and select Open directory.");
+  const androidFolderUri = signal("");
+  const androidFolderStatus = signal("No Android folder grant selected.");
   const fileQuery = signal("");
   const fileKindFilter = signal("all");
   const fileSort = signal("name");
@@ -377,6 +379,18 @@ function App() {
     } catch {
       fileListing.set(null);
       fileExplorerStatus.set("Directory listing failed; check the path and permissions.");
+    }
+  };
+  const chooseAndroidFolder = async () => {
+    if (!permissions().directory_analysis) { androidFolderStatus.set("Grant Directory analysis permission in Settings first."); return; }
+    androidFolderStatus.set("Waiting for Android folder picker…");
+    try {
+      const uri = await SystemInfo.pickFolder();
+      androidFolderUri.set(uri);
+      androidFolderStatus.set("Read-only folder access was persisted by Android.");
+      recordAudit("Android Storage Access Framework folder grant saved");
+    } catch (error) {
+      androidFolderStatus.set(String(error));
     }
   };
   const setPermission = (id: PermissionId, enabled: boolean) => { const next = { ...permissions(), [id]: enabled }; permissions.set(next); Storage.setItem("systempilot.permissions.v1", JSON.stringify(next)).catch(() => {}); const filtered = applyPermissionPreferences(readSnapshot(next), next); snapshot.set(filtered); recordAudit("Permission " + id + " " + (enabled ? "granted" : "revoked")); if (id === "process_inventory" && !enabled) selectedPid.set(null); if (id === "directory_analysis" && !enabled) { directoryReport.set(null); directoryStatus.set("Directory analysis permission is disabled; previous results were cleared."); fileListing.set(null); fileExplorerStatus.set("Directory analysis permission is disabled; file listing cleared."); } if (id === "local_history" && !enabled) { history.set([]); historyStatus.set("Local history permission is disabled"); Storage.setItem("systempilot.resource-history.v1", "[]").catch(() => {}); } if (id === "local_history" && enabled) { history.set([toResourceSample(filtered)]); historyStatus.set("Local history permission granted"); } if (id === "automatic_monitoring" && !enabled) setAutoRefresh(0); if (id === "automation_rules" && !enabled) setAutomation(false); if (id === "clipboard_export" && !enabled) exportStatus.set("Clipboard access permission revoked."); };
@@ -763,6 +777,15 @@ function App() {
                   <Text class="text-xs text-muted-foreground">Browse direct children of a directory you are authorized to access. Symlinks are skipped, each listing is limited to 200 entries, and file contents are never opened. Browser/WASM builds report unsupported.</Text>
                 </View>
                 <Input value={directoryPath()} onChange={({ value }) => directoryPath.set(value)} placeholder="/home/username/Documents or C:\Users\name" accessibilityLabel="Absolute directory path" style={{ borderWidth: 1, borderColor: "var(--color-border)", borderRadius: 12, padding: 12 }} />
+                {snapshot().platform === "android" ? (
+                  <View class="rounded-xl border border-border p-3" style={{ gap: 8 }}>
+                    <Text class="text-sm font-semibold text-foreground">Android folder access · SAF</Text>
+                    <Text class="text-xs text-muted-foreground">Choose a folder through Android's system picker. SystemPilot requests read-only access and stores the persistable grant locally.</Text>
+                    <BaseButton onPress={chooseAndroidFolder} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Choose Android folder</Text></BaseButton>
+                    <Text class="text-xs text-muted-foreground">{androidFolderStatus()}</Text>
+                    {androidFolderUri() ? <Text class="text-xs text-muted-foreground">{androidFolderUri()}</Text> : null}
+                  </View>
+                ) : null}
                 <View class="flex-row flex-wrap gap-2">
                   <BaseButton onPress={() => openDirectory()} class="rounded-xl bg-primary px-4 py-2"><Text class="font-semibold text-primary-foreground">Open directory</Text></BaseButton>
                   {fileListing()?.parent_path ? <BaseButton onPress={() => openDirectory(fileListing()!.parent_path!)} class="rounded-xl border border-border px-4 py-2"><Text class="font-semibold text-foreground">Up one level</Text></BaseButton> : null}
