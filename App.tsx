@@ -52,6 +52,10 @@ type Snapshot = {
   memory_buffers_bytes: number | null;
   memory_committed_bytes: number | null;
   memory_commit_limit_bytes: number | null;
+  memory_pressure_avg10_percent: number | null;
+  memory_pressure_avg60_percent: number | null;
+  memory_pressure_avg300_percent: number | null;
+  memory_pressure_total_us: number | null;
   swap_devices: SwapDeviceRow[];
   storage_total_bytes: number;
   storage_used_bytes: number;
@@ -106,6 +110,10 @@ function readSnapshot(grants: PermissionMap): Snapshot {
       memory_buffers_bytes: null,
       memory_committed_bytes: null,
       memory_commit_limit_bytes: null,
+      memory_pressure_avg10_percent: null,
+      memory_pressure_avg60_percent: null,
+      memory_pressure_avg300_percent: null,
+      memory_pressure_total_us: null,
       swap_devices: [],
       storage_total_bytes: 0,
       storage_used_bytes: 0,
@@ -183,6 +191,10 @@ function applyPermissionPreferences(value: Snapshot, permissions: PermissionMap)
     next.memory_buffers_bytes = null;
     next.memory_committed_bytes = null;
     next.memory_commit_limit_bytes = null;
+    next.memory_pressure_avg10_percent = null;
+    next.memory_pressure_avg60_percent = null;
+    next.memory_pressure_avg300_percent = null;
+    next.memory_pressure_total_us = null;
     next.swap_devices = [];
     next.capabilities.system_metrics = false;
   }
@@ -762,6 +774,10 @@ function App() {
                   <Text class="text-xs text-muted-foreground">Virtual-memory backing (RAM + swap): {bytes(snapshot().virtual_memory_backing_used_bytes)} used · {bytes(snapshot().virtual_memory_backing_total_bytes)} capacity</Text>
                   <Text class="text-xs text-muted-foreground">OS cache: {snapshot().memory_cached_bytes == null ? "Not exposed" : bytes(snapshot().memory_cached_bytes ?? 0)} · Buffers: {snapshot().memory_buffers_bytes == null ? "Not exposed" : bytes(snapshot().memory_buffers_bytes ?? 0)}</Text>
                   <Text class="text-xs text-muted-foreground">Linux commit accounting: {snapshot().memory_committed_bytes == null ? "Not exposed" : bytes(snapshot().memory_committed_bytes ?? 0) + " committed"} · Limit: {snapshot().memory_commit_limit_bytes == null ? "Not exposed" : bytes(snapshot().memory_commit_limit_bytes ?? 0)}</Text>
+                  <Text class="text-sm font-semibold text-foreground">Memory pressure (Linux PSI)</Text>
+                  <Text class="text-xs text-muted-foreground">Stall time avg10: {snapshot().memory_pressure_avg10_percent == null ? "Not exposed" : snapshot().memory_pressure_avg10_percent.toFixed(2) + "%"} · avg60: {snapshot().memory_pressure_avg60_percent == null ? "Not exposed" : snapshot().memory_pressure_avg60_percent.toFixed(2) + "%"} · avg300: {snapshot().memory_pressure_avg300_percent == null ? "Not exposed" : snapshot().memory_pressure_avg300_percent.toFixed(2) + "%"}</Text>
+                  <Text class="text-xs text-muted-foreground">Cumulative memory stall time: {snapshot().memory_pressure_total_us == null ? "Not exposed" : (snapshot().memory_pressure_total_us / 1000000).toFixed(2) + " seconds"}</Text>
+                  <Text class="text-xs text-muted-foreground">PSI measures time tasks are stalled waiting for memory resources; it is a pressure signal, not RAM usage or a prediction. Other operating systems may not expose this interface.</Text>
                   <Text class="text-xs text-muted-foreground">Virtual-memory backing is a capacity summary, not process virtual address-space usage or a promise that all backing is immediately allocatable.</Text>
                   <Text class="text-sm font-semibold text-foreground">Swap devices / pagefile</Text>
                   <Each of={snapshot().swap_devices}>{(device) => <View class="flex-row items-center justify-between border-b border-border py-2"><View style={{ flex: 1, gap: 2 }}><Text class="text-xs font-semibold text-foreground">{device().name}</Text><Text class="text-xs text-muted-foreground">{device().kind} · Priority {device().priority ?? "Unknown"}</Text></View><Text class="text-xs text-muted-foreground">{bytes(device().used_bytes)} / {bytes(device().total_bytes)}</Text></View>}</Each>
