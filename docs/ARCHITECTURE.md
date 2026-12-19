@@ -147,3 +147,8 @@ The memory inventory uses separate fields so different memory pools are not adde
 - Shared/unified GPU memory is not counted as a separate physical pool when it is part of system RAM. A missing metric is `null`/not exposed, never a fabricated zero or estimate.
 
 Memory collection remains behind the existing System metrics and GPU inventory app-consent grants. The collector is read-only and does not allocate, reserve, clear, benchmark or stress memory.
+
+
+## Linux memory pressure stall information
+
+When `/proc/pressure/memory` is readable and the System metrics app grant is enabled, SystemPilot parses the `some` line and reports `avg10`, `avg60`, `avg300` percentages and cumulative `total` microseconds. Values are range-checked and malformed/missing fields remain unavailable. PSI indicates the proportion of time tasks are stalled due to memory pressure; it is not equivalent to RAM usage, swap occupancy, or a predictive health score. `full` stall data is intentionally not merged with `some` data. Non-Linux adapters return null for these fields until a documented native source is implemented.
