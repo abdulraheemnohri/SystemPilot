@@ -141,3 +141,8 @@ The Files page lists direct children of an explicitly entered directory path. Na
 
 
 Linux kernels that expose `/proc/pressure/memory` also report PSI `some` stall averages (10/60/300 seconds) and cumulative stall time. PSI is a task-stall pressure signal, not memory capacity, utilization, or a forecast. Unsupported platforms show it as unavailable.
+
+
+## Configurable resource history
+
+The History page keeps the most recent 30, 60, 120 or 500 resource samples, selected by the user. The retention limit is stored locally, applies when restoring and recording samples, and trims older entries immediately when reduced. The selected limit is included in the versioned settings clipboard backup; imports validate the value and default older backups without this field to 30 samples. History remains on-device and is only persisted when Local history permission is granted.
