@@ -1,9 +1,7 @@
 import { expect, open, test } from "nsh/test";
 
 async function openDesktop() {
-  const app = await open("./App.tsx");
-  await app.setViewport(1280, 900);
-  return app;
+  return open("./App.tsx", { width: 1280, height: 900 });
 }
 
 test("SystemPilot mounts with a safe read-only dashboard", async () => {
