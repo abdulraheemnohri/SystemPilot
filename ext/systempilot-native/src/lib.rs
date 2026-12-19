@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 mod plugin_policy;
 use nsh_core::prelude::*;
 
