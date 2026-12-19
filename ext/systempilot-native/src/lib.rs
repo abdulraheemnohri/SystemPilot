@@ -1,4 +1,4 @@
-use nsh_core::prelude::*;
+mod plugin_policy;\nuse nsh_core::prelude::*;
 
 #[native_module("systempilot-native")]
 fn native(registry: &mut Registry) {
