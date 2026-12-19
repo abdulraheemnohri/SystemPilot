@@ -152,3 +152,8 @@ Memory collection remains behind the existing System metrics and GPU inventory a
 ## Linux memory pressure stall information
 
 When `/proc/pressure/memory` is readable and the System metrics app grant is enabled, SystemPilot parses the `some` line and reports `avg10`, `avg60`, `avg300` percentages and cumulative `total` microseconds. Values are range-checked and malformed/missing fields remain unavailable. PSI indicates the proportion of time tasks are stalled due to memory pressure; it is not equivalent to RAM usage, swap occupancy, or a predictive health score. `full` stall data is intentionally not merged with `some` data. Non-Linux adapters return null for these fields until a documented native source is implemented.
+
+
+## Resource intelligence
+
+The Overview derives a local, point-in-time diagnostic summary from available measurements. It evaluates aggregate CPU load, physical RAM use, swap/pagefile occupancy, Linux PSI `some avg10`, and dedicated VRAM only when the corresponding capacity and usage counters are exposed. Thresholds are heuristic indicators, not an operating-system diagnosis, forecast, proof of a memory leak, or a replacement for workload-specific analysis. Missing measurements are excluded and displayed as unavailable elsewhere; they are never treated as zero. The summary performs no workload, benchmark, allocation, or system mutation.
