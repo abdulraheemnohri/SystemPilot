@@ -291,3 +291,16 @@ test("hardware view distinguishes physical RAM, virtual backing, swap and GPU me
   expect(text).toContain("Stall time avg10");
   expect(text).toContain("not exposed");
 });
+
+
+test("history retention can be changed and displays the selected local sample limit", async () => {
+  const app = await openDesktop();
+  await app.press("role:button[History]");
+  expect(app.texts().join("\\n")).toContain("History retention");
+  expect(app.texts().join("\\n")).toContain("30 samples");
+  await app.press("role:button[120 samples]");
+  expect(app.texts().join("\\n")).toContain("Up to 120 resource samples");
+  expect(app.texts().join("\\n")).toContain("120 max");
+  await app.press("role:button[500 samples]");
+  expect(app.texts().join("\\n")).toContain("Up to 500 resource samples");
+});
