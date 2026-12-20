@@ -173,7 +173,7 @@ jobs:
       - name: Add NSH to PATH
         run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Package SystemPilot APK
-        run: nsh package App.tsx --target android --abi arm64-v8a --out .nsh/out
+        run: nsh package App.tsx --target android --abi arm64-v8a --icon assets/systempilot.svg --out .nsh/out
       - name: Verify APK output
         run: test -s .nsh/out/SystemPilot.apk
       - name: Upload installable Android APK
@@ -207,7 +207,7 @@ jobs:
       - name: Install Native Shell
         uses: native-shell/setup-nsh@v1
       - name: Package SystemPilot for Windows
-        run: nsh package App.tsx --target windows --out .nsh/out
+        run: nsh package App.tsx --target windows --icon assets/systempilot.svg --out .nsh/out
       - name: Verify package output
         shell: pwsh
         run: |
