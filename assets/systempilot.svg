@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071426"/>
+      <stop offset="1" stop-color="#17103b"/>
+    </linearGradient>
+    <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#35d9ff"/>
+      <stop offset="1" stop-color="#9a73ff"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#2bbcff" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#2bbcff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#bg)"/>
+  <circle cx="512" cy="512" r="360" fill="url(#glow)"/>
+  <circle cx="512" cy="512" r="328" fill="none" stroke="url(#stroke)" stroke-width="18" opacity=".45"/>
+  <circle cx="512" cy="512" r="278" fill="none" stroke="#4bcfff" stroke-width="5" opacity=".35" stroke-dasharray="14 22"/>
+  <path d="M344 355h210c103 0 158 52 158 139 0 89-61 143-164 143H465v107H344V355zm121 103v76h82c31 0 48-12 48-38 0-25-17-38-48-38h-82z" fill="url(#stroke)"/>
+  <path d="M678 350c-37-25-83-38-139-38-108 0-174 51-174 135 0 79 55 113 158 134 62 13 80 23 80 45 0 23-22 36-61 36-53 0-104-20-147-57l-67 81c55 49 130 75 213 75 117 0 185-54 185-143 0-78-52-112-156-134-64-14-82-23-82-45 0-19 19-31 52-31 41 0 85 15 126 43l62-86z" fill="#f2f8ff" opacity=".94" transform="translate(0 10) scale(.68 .68) translate(240 245)"/>
+  <path d="M210 512h88M726 512h88M512 210v88M512 726v88" stroke="url(#stroke)" stroke-width="14" stroke-linecap="round" opacity=".85"/>
+  <circle cx="210" cy="512" r="12" fill="#35d9ff"/>
+  <circle cx="814" cy="512" r="12" fill="#9a73ff"/>
+</svg>
