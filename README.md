@@ -39,9 +39,9 @@ The level of information available on iOS and Android is constrained by their OS
 
 ## Build the Android app
 
-The CI workflow builds an installable **arm64 Android APK** after the native, cross-target and NSH UI checks pass. It targets Android API 35 and supports Android 8.0 (API 26) or newer. The build uses the NSH packager and Android SDK/NDK; it does not require Gradle.
+The CI workflow builds an installable **arm64 Android APK** and a **Windows x64 desktop ZIP** after the native, cross-target and NSH UI checks pass. Android targets API 35 and supports Android 8.0 (API 26) or newer. Both packages use the NSH packager; the Android build uses the Android SDK/NDK and does not require Gradle.
 
-After a successful GitHub Actions run, open the run's **Artifacts** section and download `SystemPilot-android-arm64-debug-signed`. This is a debug-key-signed APK for testing, not a Play Store release. Do not distribute it as a production release.
+After a successful GitHub Actions run, open the run's **Artifacts** section and download `SystemPilot-android-arm64-debug-signed` or `SystemPilot-windows-x64`. The APK is debug-key-signed for testing, not a Play Store release. Do not distribute it as a production release.
 
 For a local build:
 
@@ -50,7 +50,7 @@ rustup target add aarch64-linux-android
 nsh package App.tsx --target android --abi arm64-v8a --out .nsh/out
 ```
 
-The local machine also needs JDK 17+, Android SDK platform 35, Android build-tools, and the Android NDK.
+The local Android machine also needs JDK 17+, Android SDK platform 35, Android build-tools, and the Android NDK. On Windows 10, install the Native Shell CLI and Rust stable, then run `nsh package App.tsx --target windows --out .nsh/out`.
 
 ## Run and verify
 
