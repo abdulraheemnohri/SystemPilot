@@ -10,5 +10,9 @@
   },
   "capabilities": {
     "clipboard": true
+  },
+  "android": {
+    "minSdk": 26,
+    "targetSdk": 35
   }
 }
