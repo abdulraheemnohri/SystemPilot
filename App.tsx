@@ -337,7 +337,7 @@ function NavItem(props: { title: string; active: boolean; onPress: () => void })
 function MobileNavItem(props: { title: string; active: boolean; onPress: () => void }) {
   const glyph = NAV_GLYPHS[props.title] || "·";
   return (
-    <BaseButton accessibilityLabel={props.title} accessibilityHint={"Open " + props.title + " page"} selected={props.active} onPress={props.onPress} class={props.active ? "rounded-xl border border-primary/20 bg-primary/10 px-2 py-2 text-center" : "rounded-xl px-2 py-2 text-center"} style={{ width: "31%", flexGrow: 0, flexShrink: 0 }}>
+    <BaseButton accessibilityLabel={props.title} accessibilityHint={"Open " + props.title + " page"} selected={props.active} onPress={props.onPress} class={props.active ? "flex-1 rounded-xl border border-primary/20 bg-primary/10 px-1 py-2 text-center" : "flex-1 rounded-xl px-1 py-2 text-center"} style={{ minWidth: 0, flexGrow: 1, flexShrink: 1 }}>
       <View class="items-center" style={{ gap: 3 }}>
         <Text class={props.active ? "font-semibold text-primary" : "text-muted-foreground"}>{glyph}</Text>
         <Text class={props.active ? "text-xs font-semibold text-primary" : "text-xs text-foreground"}>{props.title}</Text>
@@ -791,6 +791,7 @@ function App() {
     else if ([5, 15, 30, 60].includes(saved)) Storage.setItem("systempilot.auto-refresh-seconds.v1", "0").catch(() => {});
   }).catch(() => {});
   const pages = ["Overview", "Processes", "Hardware", "Storage", "Files", "Network", "History", "Services", "Automation", "Security", "Settings"];
+  const pageRows = [pages.slice(0, 4), pages.slice(4, 8), pages.slice(8, 11)];
   const pageLabel = (name: string) => name;
   const disposeShortcuts = keymap.bind({ "mod+r": () => refresh(), "mod+1": () => page.set("Overview"), "mod+2": () => page.set("Processes"), "mod+3": () => page.set("Hardware"), "mod+4": () => page.set("Storage"), "mod+5": () => page.set("Files"), "mod+6": () => page.set("Network"), "mod+7": () => page.set("History"), "mod+8": () => page.set("Services"), "mod+9": () => page.set("Automation"), "mod+0": () => page.set("Settings") }, { when: "notEditing" });
   cleanup(() => disposeShortcuts());
@@ -822,8 +823,12 @@ function App() {
           </View>
         </View>
 
-        <View class="flex-row flex-wrap gap-1 border-b border-border p-2 md:hidden" style={{ flexShrink: 0, minHeight: 260 }}>
-          <Each of={pages}>{(item) => <MobileNavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
+        <View class="flex-col gap-1 border-b border-border bg-card p-2 md:hidden" style={{ flexShrink: 0, minHeight: 150 }}>
+          <Each of={pageRows}>{(row) => (
+            <View class="flex-row gap-1">
+              <Each of={row}>{(item) => <MobileNavItem title={pageLabel(item())} active={page() === item()} onPress={() => page.set(item())} />}</Each>
+            </View>
+          )}</Each>
         </View>
 
         <View class="flex-1" style={{ minWidth: 0 }}>
