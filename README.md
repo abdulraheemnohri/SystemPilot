@@ -12,7 +12,7 @@
 - Hardware page with per-core utilization/frequency, physical/virtual memory breakdown, Linux PSI memory-pressure signals, swap-device inventory, GPU VRAM capacity/usage where exposed, shared GPU memory where exposed, OS-exposed temperature sensors, GPU inventory and read-only AI accelerator discovery (NPU, TPU, DSP, FPGA and generic accelerator classes where exposed).
 - Storage page with mounted volume, filesystem and capacity details.
 - Network page with per-interface cumulative receive/transmit counters (not throughput rates).
-- History page with up to 30 locally persisted resource samples (CPU, memory and storage), captured manually or by opt-in automatic monitoring; users can clear saved history.
+- History page with configurable local retention of 30, 60, 120 or 500 resource samples (CPU, memory and storage), captured manually or by opt-in automatic monitoring; users can clear saved history.
 - Capability flags so unsupported functions are not presented as available.
 - Web/WASM fallback explicitly reports host telemetry as unavailable.
 - Unit tests for the native snapshot and NSH headless UI tests.
@@ -36,6 +36,21 @@ The level of information available on iOS and Android is constrained by their OS
   - macOS: Xcode command-line tools
   - Linux: GTK 4.14 development libraries
   - Windows: Windows 10 1809 or newer
+
+## Build the Android app
+
+The CI workflow builds an installable **arm64 Android APK** after the native, cross-target and NSH UI checks pass. It targets Android API 35 and supports Android 8.0 (API 26) or newer. The build uses the NSH packager and Android SDK/NDK; it does not require Gradle.
+
+After a successful GitHub Actions run, open the run's **Artifacts** section and download `SystemPilot-android-arm64-debug-signed`. This is a debug-key-signed APK for testing, not a Play Store release. Do not distribute it as a production release.
+
+For a local build:
+
+```sh
+rustup target add aarch64-linux-android
+nsh package App.tsx --target android --abi arm64-v8a --out .nsh/out
+```
+
+The local machine also needs JDK 17+, Android SDK platform 35, Android build-tools, and the Android NDK.
 
 ## Run and verify
 
