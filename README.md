@@ -39,7 +39,7 @@ The level of information available on iOS and Android is constrained by their OS
 
 ## Build the Android app
 
-The CI workflow builds an installable **arm64 Android APK** and a **Windows x64 desktop ZIP** after the native, cross-target and NSH UI checks pass. Android targets API 35 and supports Android 8.0 (API 26) or newer. Both packages use the NSH packager; the Android build uses the Android SDK/NDK and does not require Gradle.
+The separate package workflow builds an installable **arm64 Android APK** and a **Windows x64 desktop ZIP** only after the SystemPilot CI validation workflow succeeds. Android targets API 35 and supports Android 8.0 (API 26) or newer. Both packages use the NSH packager; the Android build uses the Android SDK/NDK and does not require Gradle.
 
 After a successful GitHub Actions run, open the run's **Artifacts** section and download `SystemPilot-android-arm64-debug-signed` or `SystemPilot-windows-x64`. The APK is debug-key-signed for testing, not a Play Store release. Do not distribute it as a production release.
 
